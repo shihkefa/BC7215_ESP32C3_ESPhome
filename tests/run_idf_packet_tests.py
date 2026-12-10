@@ -38,7 +38,8 @@ constexpr int ESP_OK=0,UART_PIN_NO_CHANGE=-1,UART_HW_FLOWCTRL_CTS=2;
 std::deque<uint8_t> fifo;std::vector<uint8_t> wire;
 uint32_t hold_until=0, serviced=0;bool stuck=false;int resets=0,cts_pin=-1,flow=-1;
 void tick(){while(serviced<esphome::now){++serviced;if(!stuck&&serviced>=hold_until&&!fifo.empty()){wire.push_back(fifo.front());fifo.pop_front();}}}
-int uart_set_pin(int,int,int,int,int cts){cts_pin=cts;return ESP_OK;}
+bool cts_available=true;
+int uart_set_pin(int,int,int,int,int cts){cts_pin=cts;return cts_available?ESP_OK:-1;}
 int uart_set_hw_flow_ctrl(int,int f,int){flow=f;return ESP_OK;}
 int uart_tx_chars(int,const char *p,uint32_t n){tick();unsigned count=std::min(n,unsigned(128-fifo.size()));for(unsigned i=0;i<count;i++)fifo.push_back(uint8_t(p[i]));assert(fifo.size()<=128);return count;}
 int uart_wait_tx_done(int,uint32_t timeout){uint32_t start=esphome::now;tick();while(!fifo.empty()&&esphome::now-start<timeout){esphome::delay(1);tick();}return fifo.empty()?0:-1;}
@@ -57,6 +58,8 @@ tests=r'''
 using namespace esphome::bc7215a;
 int main(){
  esphome::uart::IDFUARTComponent bus;UARTStream u(&bus);BC7215 d(u,0,1);
+ cts_available=false;assert(!u.configure_cts(1)&&!u.beginPacket()&&wire.empty());
+ cts_available=true;
  assert(u.configure_cts(1)&&cts_pin==1&&flow==UART_HW_FLOWCTRL_CTS);d.setTx();
  d.setShutDown();assert((wire==std::vector<uint8_t>{0xf7,0}));assert(bus.ordinary_flushes==0);
  wire.clear();bc7215FormatPkt_t fmt{};fmt.signature.inByte=0x30;fmt.format[0]=0x7a;fmt.format[1]=0x7b;

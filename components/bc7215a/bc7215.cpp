@@ -43,6 +43,7 @@ BC7215::BC7215(Stream& SerialPort, MODConnect ModStat, int BusyPin) : uart(Seria
 
 void BC7215::setTx()
 {
+    rxModePending = false; // Never send an old receive-mode byte in TX mode.
 	if (modPin >= 0)
 	{
 		digitalWrite(modPin, LOW);
@@ -61,6 +62,7 @@ void BC7215::abortCommand()
 
 void BC7215::resetReceiveState()
 {
+    rxModePending = false;
     bc7215Status = {};
     bc7215Status.cmdComplete = 1;
 #if ENABLE_RECEIVING == 1
@@ -94,8 +96,26 @@ void BC7215::setRxMode(uint8_t mode)
 {
 	if ((modPin == -1) || ((modPin >= 0) && (digitalRead(modPin) == HIGH)))	// if MOD is HIGH
 	{
-		sendOneByte(mode);
+        pendingRxMode = mode;
+        rxModePending = true;
+        serviceRxMode();
 	}
+}
+
+void BC7215::serviceRxMode()
+{
+    if (!rxModePending || io_error) return;
+    if (!((modPin == -1) || ((modPin >= 0) && digitalRead(modPin) == HIGH))) {
+        rxModePending = false;
+        return;
+    }
+    // A data-only packet can request composite mode while the module is still
+    // sending the rest of that capture. BUSY during RX is normal: keep draining
+    // UART instead of blocking 250ms and latching a permanent communication fault.
+    if (uart.available() > 0 || (busyPin != -3 && digitalRead(busyPin) == HIGH)) return;
+    rxModePending = false;
+    CommandPacket packet(uart); // Hardware CTS still gates the actual wire byte.
+    sendOneByte(pendingRxMode);
 }
 
 bool BC7215::isBusy()
@@ -530,6 +550,7 @@ void BC7215::sendOneByte(uint8_t data)
 
 void BC7215::statusUpdate()
 {
+    serviceRxMode();
 	// There is only one data/format slot. Preserve a completed combined
 	// message until the caller consumes it; later segments remain in UART.
 	if (bc7215Status.formatPktReady) return;

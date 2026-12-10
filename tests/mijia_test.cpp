@@ -1,0 +1,161 @@
+#include "mijia_bc7215/mijia_bc7215.h"
+#include "mijia_bc7215/wifi_migration.h"
+using namespace esphome::mijia_bc7215;
+static std::vector<uint8_t> packet(std::initializer_list<uint8_t> bytes) {
+  std::vector<uint8_t> out(bytes); out.push_back(add8(out.data(),out.size())); return out;
+}
+struct BridgeFixture : Fixture {
+  uart::UARTComponent mbus;
+  MijiaBridge bridge;
+  text_sensor::TextSensor ms;
+  binary_sensor::BinarySensor recent;
+  BridgeFixture() {
+    bridge.parent_=&mbus;bridge.set_climate(&c);
+    bridge.set_status_sensor(&ms);bridge.set_connected_sensor(&recent);
+    bridge.setup();c.publish_settings_();
+  }
+  void poll() { test_time+=1000;bridge.loop();assert(bridge.waiting_); }
+  void reply(std::vector<uint8_t> bytes,unsigned after=1,bool settle=true) {
+    test_time+=after;mbus.rx.insert(mbus.rx.end(),bytes.begin(),bytes.end());bridge.loop();
+    if(settle){test_time+=6;bridge.loop();}
+  }
+};
+int main() {
+  {struct SettingsRecord { char ssid[33]{}; char password[65]{}; };
+   struct Record {
+     SettingsRecord value{};bool exists=false,can_save=true;unsigned saves=0;
+     bool load(SettingsRecord *out){if(!exists)return false;*out=value;return true;}
+     bool save(const SettingsRecord *in){if(!can_save)return false;value=*in;exists=true;++saves;return true;}
+   } current,old;
+   struct Preferences { bool ok=true;unsigned syncs=0;bool sync(){++syncs;return ok;} } prefs;
+   strcpy(old.value.ssid,"synthetic-network");strcpy(old.value.password,"synthetic-only");old.exists=true;
+   assert(migrate_saved_wifi<SettingsRecord>(current,old,prefs)==WifiMigration::COPIED);
+   assert(old.exists&&old.saves==0&&current.saves==1&&prefs.syncs==1);
+   strcpy(current.value.ssid,"newer-network");
+   assert(migrate_saved_wifi<SettingsRecord>(current,old,prefs)==WifiMigration::CURRENT_PRESENT);
+   assert(std::string(current.value.ssid)=="newer-network"&&current.saves==1);
+   current.exists=false;current.can_save=false;
+   assert(migrate_saved_wifi<SettingsRecord>(current,old,prefs)==WifiMigration::SAVE_FAILED&&old.exists);
+   current.can_save=true;prefs.ok=false;
+   assert(migrate_saved_wifi<SettingsRecord>(current,old,prefs)==WifiMigration::SYNC_FAILED&&old.exists);
+   current.exists=false;old.exists=false;
+   assert(migrate_saved_wifi<SettingsRecord>(current,old,prefs)==WifiMigration::SOURCE_MISSING);
+   old.exists=true;memset(old.value.ssid,'x',33);
+   assert(migrate_saved_wifi<SettingsRecord>(current,old,prefs)==WifiMigration::SOURCE_MISSING);}
+  {ReplyParser parser;Reply reply;
+   auto data=packet({1,1,25,8,5,0xff});
+   parser.feed(0x55,reply);parser.feed(0,reply);
+   for(size_t i=0;i<data.size();i++)assert(parser.feed(data[i],reply,123)==(i==data.size()-1));
+   Control cmd;assert(reply.first_at==123&&decode_control(reply,false,cmd));
+   assert(cmd.mode==2&&cmd.fan==3&&cmd.target==25&&cmd.power==1);
+   for(auto [raw,mode]:std::initializer_list<std::pair<int,int>>{{1,1},{2,3},{4,4},{5,0},{8,2}})assert(decode_mode(raw)==mode);
+   for(int i=0;i<4;i++)assert(decode_fan(encode_fan(i))==i);
+   assert(decode_fan(0)==0&&decode_fan(6)==-1&&decode_fan(200)==-1);
+   assert(decode_target(47)==18.5f&&std::isnan(decode_target(33)));
+   assert(pairing_frame()==(std::array<uint8_t,8>{1,0xee,0x18,3,0x1a,1,0,0x25}));
+   Snapshot s;s.ambient=25.6f;auto f=status_frame(s);
+   assert(f[1]==0xff&&f[2]==0xff&&f[5]==26&&f[6]==0xff&&f[7]==0xff&&f[8]==0xff&&f[9]==add8(f.data(),9));
+   s.known=true;s.power=true;s.mode=2;s.fan=2;s.temperature=30;f=status_frame(s);
+   assert(f[1]==1&&f[2]==30&&f[3]==8&&f[4]==3);
+   s.ambient=NAN;assert(status_frame(s)[5]==0xff);
+   s.ambient=-1;assert(status_frame(s)[5]==0xff);}
+  {Fixture x;x.c.current_.power=false;x.c.publish_settings_();
+   assert(x.c.request_external_control(-1,2,18.5f,1));
+   assert(x.c.current_.temperature==19&&x.c.current_.mode==2&&x.c.current_.fan==1&&!x.c.current_.power&&!x.c.pending_&&ir_count==0);
+   assert(x.c.request_external_control(1,-1,NAN,-1));assert(x.c.pending_&&x.c.desired_.power&&x.c.desired_.mode==2);
+   x.c.begin_command_();x.c.finish_command_();auto before=ir_count;
+   assert(x.c.request_external_control(1,2,19,1)&&!x.c.pending_&&ir_count==before);
+   assert(!x.c.request_external_control(1,2,31,1));assert(!x.c.pending_);
+   assert(!x.c.request_external_control(1,2,INFINITY,1));assert(!x.c.pending_);
+   assert(x.c.request_external_control(0,-1,NAN,-1));x.c.begin_command_();x.c.finish_command_();
+   before=ir_count;assert(x.c.request_external_control(0,-1,NAN,-1)&&!x.c.pending_&&ir_count==before);
+   x.c.known_=false;assert(x.c.request_external_control(1,2,19,1)&&x.c.pending_);}
+  {Fixture x;for(auto phase:{x.c.UNPAIRED,x.c.PAIR,x.c.EXTRA,x.c.LEARN,x.c.FAULT,x.c.PROBE}) {
+     x.c.phase_=phase;assert(!x.c.request_external_control(1,1,25,0));assert(!x.c.pending_&&ir_count==0);}
+   x.c.phase_=x.c.LISTEN;x.c.paired_ok_=false;assert(!x.c.request_external_control(1,1,25,0));}
+  {Fixture x;auto off=x.c.make_call();off.set_mode(climate::CLIMATE_MODE_OFF);off.perform();
+   assert(x.c.pending_&&x.c.explicit_off_);
+   assert(x.c.request_external_control(-1,-1,26,-1));
+   assert(x.c.pending_&&x.c.explicit_off_&&!x.c.desired_.power&&x.c.desired_.temperature==26);
+   x.c.begin_command_();assert(x.c.phase_==x.c.TX_OFF);x.c.finish_command_();assert(!x.c.current_.power);}
+  {Fixture x;x.c.current_.power=false;x.c.known_=false;
+   assert(x.c.request_external_control(1,1,25,0));assert(x.c.pending_);
+   x.c.begin_command_();assert(!x.c.pending_&&x.c.phase_==x.c.TX_ON);
+   for(int i=0;i<100;i++)assert(x.c.request_external_control(1,1,25,0));
+   assert(!x.c.pending_); // Repeated active ON must not enqueue another emission.
+   for(int t=16;t<=30;t++)assert(x.c.request_external_control(-1,-1,t,-1));
+   assert(x.c.pending_&&x.c.desired_.temperature==30);}
+  {BridgeFixture x;x.poll();assert(x.mbus.tx.size()==10&&x.c.external_uart_window_&&ir_count==0);
+   assert(x.c.request_external_control(1,1,26,2));x.c.loop();assert(ir_count==0);
+   x.reply(packet({1,1,27,1,3,0xff}));assert(!x.bridge.waiting_&&!x.c.external_uart_window_&&x.recent.state);
+   assert(x.bridge.tx_polls_==1&&x.bridge.rx_bytes_==7&&x.bridge.valid_frames_==1&&x.bridge.accepted_controls_==1);
+   assert(x.c.desired_.temperature==27&&x.c.desired_.fan==2);
+   x.c.begin_command_();x.c.finish_command_();assert(x.c.current_.temperature==27);
+   auto before=ir_count;x.poll();x.reply(packet({1,1,27,1,3,0xff}));assert(!x.c.pending_&&ir_count==before);
+   x.poll();x.reply(packet({1,0xaa,1,4}));assert(x.ms.state=="已聯網");
+   test_time+=31000;x.bridge.loop();assert(!x.recent.state&&x.ms.state=="已聯網");}
+  {BridgeFixture x;x.poll();auto corrupt=packet({1,1,18,1,0,0xff});corrupt.back()^=1;
+   x.reply(corrupt);assert(!x.c.pending_&&ir_count==0);
+   assert(x.bridge.rx_bytes_==7&&x.bridge.valid_frames_==0&&x.bridge.accepted_controls_==0);
+   test_time+=151;x.bridge.loop();assert(!x.c.external_uart_window_&&!x.bridge.waiting_);
+   assert(x.bridge.timeouts_==1);
+   x.poll();x.reply(packet({1,1,31,1,0,0xff}));assert(!x.c.pending_);
+   assert(x.bridge.valid_frames_==1&&x.bridge.rejected_controls_==1);
+   x.poll();x.reply(packet({1,1,25,1,6,0xff}));assert(!x.c.pending_);
+   x.poll();x.reply(packet({2,1,25,1,0,0xff}));assert(!x.c.pending_);
+   test_time+=151;x.bridge.loop();x.poll();x.reply(packet({1,1,26,1,0,0xff}),151);assert(!x.c.pending_);
+   x.poll();x.reply(packet({1,0xff,0xff,0xff,0xff,0xff}));assert(!x.c.pending_);
+   x.poll();x.reply(packet({1,0,0,0,0,0}));assert(x.c.pending_&&!x.c.desired_.power&&ir_count==0);}
+  {BridgeFixture x;x.poll();auto command=packet({1,1,24,1,1,0xff});
+   x.reply({command.begin(),command.begin()+3},39,false);assert(x.bridge.waiting_);
+   x.reply({command.begin()+3,command.end()},15);assert(x.c.pending_&&x.c.desired_.temperature==24);}
+  {BridgeFixture x;x.poll();x.mbus.flush_result=uart::UARTFlushResult::FAIL;
+   test_time+=151;x.bridge.loop();test_time+=1000;x.bridge.loop();
+   assert(!x.bridge.waiting_&&!x.c.external_uart_window_);
+   x.bridge.start_pairing();x.bridge.loop();assert(x.ms.state=="配網指令傳送失敗"&&ir_count==0);}
+  {BridgeFixture x;assert(x.mbus.tx.empty());x.bridge.start_pairing();x.bridge.loop();
+   const auto pairing=pairing_frame();
+   assert(x.mbus.tx==std::vector<uint8_t>(pairing.begin(),pairing.end()));assert(ir_count==0);}
+  {Fixture x;assert(x.c.begin_external_uart_window());test_time+=66;
+   x.c.loop();assert(!x.c.external_uart_window_);x.c.pending_=true;assert(!x.c.begin_external_uart_window());}
+  {BridgeFixture x;text_sensor::TextSensor diag;x.bridge.set_diagnostic_sensor(&diag);
+   x.poll();x.reply(packet({1,1,26,1,0,0xff}),151);
+   assert(!x.c.pending_&&x.bridge.late_bytes_==1&&x.bridge.outside_bytes_==6);
+   test_time+=5000;x.bridge.loop();assert(diag.state.find("RX=7")!=std::string::npos&&diag.state.find("accept=0")!=std::string::npos);}
+  {BridgeFixture x;test_time=0xfffffff0;x.bridge.next_poll_=test_time;x.bridge.loop();
+   x.reply(packet({1,1,22,1,0,0xff}),25);assert(x.c.pending_&&x.c.desired_.temperature==22);}
+  {BridgeFixture x;x.poll();
+   x.reply({1,0xff,0xff,0xff,0xff,0xfd},52);
+   assert(x.recent.state&&x.bridge.valid_frames_==1&&!x.c.pending_);
+   x.poll();x.reply({1,0xff,0x16,0x08,0x03,0x21},57);
+   assert(x.bridge.accepted_controls_==1&&x.c.pending_&&x.c.desired_.temperature==22&&x.c.desired_.mode==2&&x.c.desired_.fan==2);
+   x.c.begin_command_();x.c.finish_command_();
+   x.poll();x.reply({1,0,0xff,0xff,0xff,0xfe},72);
+   assert(x.c.pending_&&!x.c.desired_.power);}
+  {Fixture native,external;
+   native.c.current_={25,2,2,true};external.c.current_=native.c.current_;
+   auto call=native.c.make_call();call.set_target_temperature(24);call.perform();
+   assert(external.c.request_external_control(1,2,24,2));
+   assert(external.c.key_==native.c.key_&&external.c.key_==KEY_MINUS);
+   external.c.pending_=false;external.c.current_={25,2,2,true};
+   assert(external.c.request_external_control(1,2,25,3)&&external.c.key_==KEY_FAN);
+   external.c.pending_=false;external.c.current_={25,2,2,true};
+   assert(external.c.request_external_control(1,1,25,2)&&external.c.key_==KEY_MODE);}
+  {ReplyParser p;Reply out;auto seven=packet({1,1,25,1,1,29});
+   // First five bytes sum to 29: this seven-byte packet has a valid six-byte prefix.
+   assert(add8(seven.data(),5)==seven[5]);
+   for(unsigned i=0;i<6;i++)assert(!p.feed(seven[i],out,10));
+   assert(p.feed(seven[6],out,11)&&out.size==7);
+   assert(!p.finish_legacy(out));}
+  {BridgeFixture x;x.poll();
+   auto status=packet({1,0xaa,1,4});auto control=packet({1,1,24,1,1});
+   status.insert(status.end(),control.begin(),control.end());x.reply(status,70);
+   assert(x.bridge.valid_frames_==2&&x.c.pending_&&x.c.desired_.temperature==24);}
+  {ReplyParser p;Reply out;auto six=packet({1,1,25,1,0});auto seven=packet({1,0,0xff,0xff,0xff,0xff});
+   six.insert(six.end(),seven.begin(),seven.end());unsigned count=0;
+   for(uint8_t b:six)if(p.feed(b,out,1))++count;
+   assert(count==2&&p.buffered()==0);}
+  {BridgeFixture x;x.poll();x.reply({1,1,25,1,0,0},55);test_time+=151;x.bridge.loop();
+   assert(!x.c.pending_&&x.bridge.valid_frames_==0&&ir_count==0);}
+  std::cout<<"PASS Mijia protocol/transport/climate: codecs, queue, duplicates, OFF, unknown, learning gates, stale/bad/partial UART, timing, pairing, silence, overflow and wraparound\n";
+}

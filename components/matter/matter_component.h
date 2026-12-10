@@ -32,6 +32,7 @@ public:
   }
 
   void report_ac_fan(uint16_t endpoint_id, uint8_t mode);
+  bool stack_started() const { return this->stack_started_; }
   void factory_reset();
   void clear_fabrics();
   void open_commissioning_window();
@@ -117,6 +118,7 @@ public:
   }
 
 private:
+  bool stack_started_{false};  // Read and written on the ESPHome main loop.
   bool manual_window_active_{false};
   bool commissioning_window_open_{false};  // Main-loop cache for UI and status LED.
   void generate_commissioning_codes_();

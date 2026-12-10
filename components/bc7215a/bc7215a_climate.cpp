@@ -190,6 +190,12 @@ void BC7215AClimate::log_diagnostics_() {
   stream_->log_trace(true);
 }
 void BC7215AClimate::begin_probe_() {
+#if defined(USE_ESP32) && defined(USE_ESP_IDF)
+  if (!stream_->configure_cts(busy_->get_pin())) {
+    fault_("UART CTS 設定失敗；請檢查通訊後重試");
+    return;
+  }
+#endif
   rx_recovery_stage_ = 0;
   rx_watch_ = false;
   pending_ = false;
@@ -204,9 +210,10 @@ void BC7215AClimate::begin_probe_() {
   status_message_("檢查 BC7215A 通訊：先喚醒模組");
 }
 bool BC7215AClimate::is_pairing() const {
-  return phase_ == PAIR || phase_ == EXTRA;
+  return phase_ == PAIR || phase_ == EXTRA || phase_ == LEARN;
 }
 void BC7215AClimate::retry_communication() {
+  std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
   // Retry cannot interrupt an in-flight AC command or an active pairing session.
   if (!driver_ || phase_ != FAULT) return;
   begin_probe_();
@@ -224,6 +231,7 @@ void BC7215AClimate::arm_rx_watch_() {
   rx_activity_count_ = stream_->rx_count;
 }
 void BC7215AClimate::recover_reception() {
+  std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
   if (!ac_ || !driver_ || !stream_ || phase_ != LISTEN || !paired_ok_ || pending_ || rx_recovery_stage_) return;
   rx_watch_ = false; // Explicit button press may request immediate recovery.
   arm_rx_watch_();
@@ -237,7 +245,7 @@ void BC7215AClimate::start_rx_recovery_() {
     drained++;
   }
   driver_->resetReceiveState();
-  if (!apply_pairing_(candidate_)) {
+  if (!code_source_ && !apply_pairing_(candidate_)) {
     rx_watch_ = false;
     fault_("接收重整時恢復配對失敗；請重新檢查通訊");
     return;
@@ -338,22 +346,18 @@ void BC7215AClimate::setup_environment_sensors_() {
 }
 
 void BC7215AClimate::setup() {
+  std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
   mod_->setup(); busy_->setup();
   stream_ = new UARTStream(parent_);
   driver_ = new BC7215(*stream_, mod_->get_pin(), busy_->get_pin());
   ac_ = new BC7215AC(*driver_);
-#if defined(USE_ESP32) && defined(USE_ESP_IDF)
-  if (!stream_->configure_cts(busy_->get_pin())) {
-    fault_("UART CTS 設定失敗；未啟動紅外通訊");
-    return;
-  }
-#endif
   ac_->setCelsius();
   if (version_) version_->publish_state(ac_->getLibVer());
   if (match_info_) match_info_->publish_state("尚未配對");
   if (pairing_id_) pairing_id_->publish_state("尚未配對");
   pref_ = global_preferences->make_preference<PairingData>(MAGIC);
   pref_.load(&saved_);
+  setup_learned_();
   // Never transmit on startup. Keep the last displayed setpoint only.
   auto old = this->restore_state_();
   if (old.has_value()) {
@@ -419,10 +423,12 @@ void BC7215AClimate::listen_() {
   else ac_->startCapture();
 }
 void BC7215AClimate::start_pairing() {
+  std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
   if (rx_recovery_stage_) return;
   rx_watch_ = false;
   if (!ac_ || phase_ == PROBE || phase_ == PROBE_WAKE || phase_ == PROBE_TX_WAIT || phase_ == FAULT || phase_ == TX_ON ||
-      phase_ == TX_SETTINGS || phase_ == TX_OFF) return;
+      phase_ == TX_SETTINGS || phase_ == TX_OFF || phase_ == LEARN ||
+      phase_ == TX_LEARNED || phase_ == TX_LEARNED_GAP) return;
   pending_ = false;
   paired_ok_ = false;
   known_ = false;
@@ -434,7 +440,8 @@ void BC7215AClimate::start_pairing() {
   candidate_ = PairingData{};
   phase_ = PAIR;
   ac_->startCapture();
-  status_message_("配對中：遙控器設冷房25°C，對準接收頭按風速鍵");
+  status_message_(factory_profile_count() ? "配對中：已建檔型號請發送一組收錄的設定；原有規則碼庫請設冷房25°C按風速鍵" :
+                                           "配對中：遙控器設冷房25°C，對準接收頭按風速鍵");
 }
 void BC7215AClimate::request_extra_() {
   extra_type_ = bc7215_ac_need_extra_sample();
@@ -454,6 +461,12 @@ void BC7215AClimate::pair_complete_() {
   if (paired_) paired_->publish_state(true);
   bool stored = pref_.save(&candidate_) && global_preferences->sync();
   if (stored) saved_ = candidate_;
+  if (code_source_ && !save_code_source_(0)) {
+    restore_code_source_();
+    status_message_("原有碼庫配對已保存，但切換來源失敗；保留先前碼庫");
+    return;
+  }
+  publish_learned_();
   if (!count_candidates_()) return;
   publish_match_();
   if (!stored && pairing_id_) pairing_id_->publish_state("未保存");
@@ -466,8 +479,14 @@ void BC7215AClimate::pair_complete_() {
   status_message_(stored ? "配對已保存；請用原廠遙控器調溫確認同步" : "配對成功但保存失敗；重開機需重配");
 }
 void BC7215AClimate::cancel_pairing() {
+  std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
   if (!ac_ || (phase_ != PAIR && phase_ != EXTRA)) return;
   ac_->stopCapture();
+  if (code_source_) {
+    restore_code_source_();
+    status_message_("配對已取消；恢復先前學碼庫，等待同步");
+    return;
+  }
   if (apply_pairing_(saved_)) {
     candidate_ = saved_;
     if (!count_candidates_()) return;
@@ -489,9 +508,10 @@ void BC7215AClimate::cancel_pairing() {
   }
 }
 void BC7215AClimate::next_match() {
+  std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
   if (rx_recovery_stage_) return;
   rx_watch_ = false;
-  if (!ac_ || phase_ != LISTEN || !paired_ok_ || !valid_(candidate_.base)) return;
+  if (!ac_ || code_source_ || phase_ != LISTEN || !paired_ok_ || !valid_(candidate_.base)) return;
   ac_->stopCapture();
   // candidate_ is unchanged until a new match succeeds; avoid a 4,420-byte
   // copy on the ESPHome main task stack just to restore the failure path.
@@ -560,10 +580,16 @@ void BC7215AClimate::publish_settings_() {
   this->publish_state();
 }
 void BC7215AClimate::received_() {
+  if (phase_ == LEARN) { received_learning_(); return; }
   if (phase_ == PAIR) {
     capture_(candidate_.base); // Store all raw segments BEFORE library normalizes them.
+    if (valid_learned_(candidate_.base) && try_factory_pairing_(candidate_.base)) return;
     if (valid_(candidate_.base) && ac_->init()) request_extra_();
-    else { ac_->startCapture(); status_message_("未匹配，請確認冷房25°C後再試"); }
+    else {
+      ac_->startCapture();
+      status_message_(factory_profile_count() ? "未匹配。請發送此型號已收錄的設定，或設冷房25°C按風速鍵重試" :
+                                               "未匹配，請確認冷房25°C後再試");
+    }
     return;
   }
   if (phase_ == EXTRA) {
@@ -572,6 +598,7 @@ void BC7215AClimate::received_() {
     else { ac_->startCapture(); status_message_("補充取樣失敗；請重試，必要時重新配對"); }
     return;
   }
+  if (code_source_) { received_learned_(); return; }
   // A decoder ERR packet is not an AC state change. Do not feed it into the
   // vendor parser, which replaces its base before determining parse success.
   for (unsigned i=0; i<ac_->sampleCount && i<4; i++) {
@@ -637,6 +664,7 @@ void BC7215AClimate::received_() {
 }
 
 void BC7215AClimate::control(const climate::ClimateCall &call) {
+  std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
   ESP_LOGI(TAG, "CONTROL request: mode=%d temp=%.1f fan=%d phase=%u",
            call.get_mode().has_value() ? int(*call.get_mode()) : -1,
            call.get_target_temperature().value_or(-1.0f),
@@ -644,12 +672,15 @@ void BC7215AClimate::control(const climate::ClimateCall &call) {
            unsigned(phase_));
   if (!call.get_mode().has_value() && !call.get_target_temperature().has_value() &&
       !call.get_fan_mode().has_value()) return;
-  if (!paired_ok_ || phase_ == FAULT) { status_message_("請先完成配對"); return; }
+  if (!paired_ok_ || phase_ == FAULT || phase_ == LEARN || phase_ == PAIR || phase_ == EXTRA) {
+    status_message_("請先完成配對或結束學習"); return;
+  }
   // Native API/Web requests may take precedence over a queued Matter batch.
   matter_command_debounce_ = false;
   if (!pending_) {
     desired_ = (phase_ == LISTEN) ? current_ : active_;
     explicit_off_ = false;
+    requested_mode_ = requested_temperature_ = requested_fan_ = false;
   }
   if (call.get_target_temperature().has_value()) {
     float t=*call.get_target_temperature();
@@ -679,9 +710,86 @@ void BC7215AClimate::control(const climate::ClimateCall &call) {
   if (phase_==LISTEN && !current_.power && !desired_.power && !call.get_mode().has_value()) {
     current_=desired_; publish_settings_(); return;
   }
+  requested_mode_ |= call.get_mode().has_value();
+  requested_temperature_ |= call.get_target_temperature().has_value();
+  requested_fan_ |= call.get_fan_mode().has_value();
   pending_=true; // Coalesce changes while a previous IR command is completing.
 }
 
+
+bool BC7215AClimate::read_external_state(Settings &out) const {
+  std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
+  if (!paired_ok_ || !known_ || phase_ == FAULT || phase_ == PROBE || phase_ == PROBE_WAKE ||
+      phase_ == PROBE_TX_WAIT || phase_ == PAIR || phase_ == EXTRA || phase_ == LEARN) return false;
+  out = current_; // Last IR-derived state, never compressor telemetry.
+  return true;
+}
+
+bool BC7215AClimate::begin_external_uart_window() {
+  std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
+  if (pending_ || rx_recovery_stage_ ||
+      (phase_ != LISTEN && phase_ != UNPAIRED && phase_ != FAULT &&
+       phase_ != PAIR && phase_ != EXTRA && phase_ != LEARN)) return false;
+  external_uart_since_ = millis();
+  external_uart_window_ = true;
+  return true;
+}
+
+bool BC7215AClimate::request_external_control(int power, int mode, float temperature, int fan) {
+  std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
+  ESP_LOGI(TAG, "12G request: power=%d mode=%d temp=%.1f fan=%d paired=%u phase=%u pending=%u",
+           power, mode, temperature, fan, unsigned(paired_ok_), unsigned(phase_), unsigned(pending_));
+  if (!paired_ok_ || (phase_ != LISTEN && phase_ != TX_ON && phase_ != TX_SETTINGS &&
+      phase_ != TX_OFF && phase_ != TX_LEARNED && phase_ != TX_LEARNED_GAP)) {
+    ESP_LOGW(TAG, "12G rejected: IR controller unavailable (pairing/learning/fault/probe)"); return false;
+  }
+  if (power < -1 || power > 1 || mode < -1 || mode > 4 || fan < -1 || fan > 3 ||
+      (!std::isnan(temperature) && (!std::isfinite(temperature) || temperature < 16 || temperature > 30))) {
+    ESP_LOGW(TAG, "12G rejected: invalid controller settings"); return false;
+  }
+  if (power < 0 && mode < 0 && fan < 0 && std::isnan(temperature)) return true;
+  const auto base = pending_ ? desired_ : phase_ == LISTEN ? current_ : active_;
+  auto next = base;
+  if (power == 0) next.power = false; // Explicit OFF ignores other settings.
+  else {
+    if (power == 1) next.power = true;
+    if (mode >= 0) next.mode = mode;
+    if (fan >= 0) next.fan = fan;
+    if (std::isfinite(temperature)) next.temperature = std::lround(temperature);
+  }
+  if (next.power == base.power && next.mode == base.mode && next.fan == base.fan &&
+      next.temperature == base.temperature && (known_ || pending_ || phase_ != LISTEN || power < 0)) {
+    ESP_LOGD(TAG, "12G accepted: same setting; no additional IR"); return true;
+  }
+  if (!pending_) {
+    requested_mode_ = requested_temperature_ = requested_fan_ = false;
+    explicit_off_ = false;
+  }
+  desired_ = next;
+  if (power >= 0) explicit_off_ = power == 0;
+  if (power != 0) {
+    requested_mode_ |= mode >= 0 || power == 1;
+    requested_temperature_ |= std::isfinite(temperature);
+    requested_fan_ |= fan >= 0;
+  }
+  // 12G sends unchanged mode/fan fields alongside a temperature write. Select
+  // the simulated remote key from what changed, not merely which fields exist.
+  key_ = !next.power || next.power != base.power || next.mode != base.mode ? KEY_MODE :
+         next.temperature != base.temperature ? (next.temperature > base.temperature ? KEY_PLUS : KEY_MINUS) :
+         next.fan != base.fan ? KEY_FAN : KEY_MODE;
+  matter_command_debounce_ = false;
+  if (phase_ == LISTEN && !pending_ && !current_.power && !next.power && power != 0) {
+    current_ = desired_;
+    pending_ = false;
+    publish_settings_(); // Off-state adjustments are remembered without IR or auto-on.
+    ESP_LOGI(TAG, "12G accepted: remembered while OFF; no IR emitted");
+    return true;
+  }
+  pending_ = true;
+  ESP_LOGI(TAG, "12G accepted: queued for IR, power=%u mode=%d temp=%d fan=%d",
+           unsigned(next.power), next.mode, next.temperature, next.fan);
+  return true;
+}
 
 void BC7215AClimate::matter_set_system_mode(uint8_t value) {
   climate::ClimateMode target;
@@ -770,6 +878,7 @@ void BC7215AClimate::begin_command_() {
   active_=desired_; active_key_=key_; pending_=false;
   ESP_LOGI(TAG, "IR command begin: power=%d mode=%d temp=%d fan=%d known=%d",
            active_.power, active_.mode, active_.temperature, active_.fan, known_);
+  if (code_source_) { begin_learned_command_(); return; }
   ac_->stopCapture();
   // Cancel an incomplete module command before loading a new format. Reset is
   // non-IR; the datasheet requires >=36 ms before another UART command.
@@ -803,6 +912,13 @@ void BC7215AClimate::finish_command_() {
   status_message_("紅外線已發送；狀態依指令更新");
 }
 void BC7215AClimate::loop() {
+  std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
+  // A bounded 12G response window prevents our 40ms IR preparation delay from
+  // hiding a timely UART reply. Hardware RX keeps receiving on both ports.
+  if (external_uart_window_) {
+    if (uint32_t(millis() - external_uart_since_) < 65) return;
+    external_uart_window_ = false; // Never let a failed bridge suspend IR forever.
+  }
   if (!driver_) return;
   stream_->log_trace();
   if (phase_ == FAULT) {
@@ -819,7 +935,8 @@ void BC7215AClimate::loop() {
     return;
   }
   if (driver_->io_error || stream_->io_error) {
-    if (phase_ == TX_ON || phase_ == TX_SETTINGS || phase_ == TX_OFF)
+    if (phase_ == TX_ON || phase_ == TX_SETTINGS || phase_ == TX_OFF ||
+        phase_ == TX_LEARNED || phase_ == TX_LEARNED_GAP)
       recover_failed_tx_("紅外傳送異常，這次指令未確認完成");
     else fault_("BUSY或UART通訊異常；已恢復接收，可重試通訊");
     return;
@@ -858,7 +975,10 @@ void BC7215AClimate::loop() {
       ESP_LOGI(TAG, "PROBE received 7A; RX bytes=%lu",
                (unsigned long) (stream_->rx_count - probe_rx_start_));
       driver_->setRx(); delay(50); driver_->setTx();
-      if (apply_pairing_(saved_)) {
+      if (code_source_) {
+        restore_code_source_();
+        status_message_(paired_ok_ ? "學碼庫已載入；未發送紅外，等待同步" : "所選學碼庫無有效資料；請選擇碼庫或重新學習");
+      } else if (apply_pairing_(saved_)) {
         candidate_=saved_; paired_ok_=true;
         if (!count_candidates_()) return;
         publish_match_();
@@ -885,6 +1005,20 @@ void BC7215AClimate::loop() {
     }
     return;
   }
+  if (phase_ == LEARN && millis() - learning_since_ >= 60000) {
+    cancel_learning(); status_message_("學習逾時已取消；未保存不完整樣本"); return;
+  }
+  if (phase_ == TX_LEARNED_GAP) {
+    if (millis() - since_ >= 45) send_learned_segment_();
+    return;
+  }
+  if (phase_ == TX_LEARNED) {
+    if (driver_->cmdCompleted()) {
+      if (++learned_segment_ < learned_work_.raw.count) { phase_ = TX_LEARNED_GAP; since_ = millis(); }
+      else finish_command_();
+    } else if (millis() - since_ > 3000) recover_failed_tx_("學碼紅外發送完成回覆逾時；不自動重送");
+    return;
+  }
   if (phase_==TX_ON || phase_==TX_SETTINGS || phase_==TX_OFF) {
     // Read the ACK before testing the deadline, including a late loop iteration.
     if (!ac_->isBusy()) {
@@ -898,7 +1032,7 @@ void BC7215AClimate::loop() {
     }
     return;
   }
-  ac_->setCaptureProfile(phase_ == LISTEN && paired_ok_ ? candidate_.base.count : 0,
+  ac_->setCaptureProfile(phase_ == LISTEN && paired_ok_ && !code_source_ ? candidate_.base.count : 0,
                          candidate_.base.data, candidate_.base.status);
   if (ac_->signalCaptured()) {
     if (phase_ != LISTEN) ac_->stopCapture();
@@ -906,6 +1040,7 @@ void BC7215AClimate::loop() {
       // Drop this incomplete capture without replacing the user's HA status.
       // Keep the buffer bound: truncated multi-segment frames must not be parsed.
       ESP_LOGD(TAG, "RX capture overflow: discarded; resuming reception");
+      if (phase_ == LEARN) status_message_("學碼訊號超過四段；未保存截斷樣本，請短按重試");
       if (phase_ == LISTEN) ac_->resumeCapture();
       else ac_->startCapture();
     } else received_();
@@ -917,7 +1052,7 @@ void BC7215AClimate::loop() {
   service_rx_watch_();
 }
 void BC7215AClimate::dump_config() {
-  ESP_LOGCONFIG(TAG, "BC7215A ESPHome v1.0.33 Matter; library %s", ac_ ? ac_->getLibVer() : "?");
+  ESP_LOGCONFIG(TAG, "BC7215A ESPHome v2.1.3 Matter + learned libraries; library %s", ac_ ? ac_->getLibVer() : "?");
   LOG_PIN("  MOD: ", mod_); LOG_PIN("  BUSY: ", busy_);
   this->check_uart_settings(19200, 2, uart::UART_CONFIG_PARITY_NONE, 8);
 }

@@ -5,6 +5,7 @@ from the same local runtime used for the release build, not reimplemented here.
 """
 from pathlib import Path
 import argparse
+import re
 import subprocess
 
 p=argparse.ArgumentParser()
@@ -17,18 +18,29 @@ b=a.build_dir.resolve();b.mkdir(parents=True,exist_ok=True)
 portal=(a.source/'components/bc7215a_web').resolve()
 upstream=(a.esphome_root/'components/wifi/wifi_component.cpp').read_text(encoding='utf-8')
 
-def extract(signature):
-    start=upstream.index(signature)
-    end=upstream.index('{',start)+1;depth=1
+def extract(signature, source=upstream):
+    start=source.index(signature)
+    end=source.index('{',start)+1;depth=1
     while depth:
-        depth+=(upstream[end]=='{')-(upstream[end]=='}');end+=1
-    return upstream[start:end]
+        depth+=(source[end]=='{')-(source[end]=='}');end+=1
+    return source[start:end]
+
+# Use the pinned adapter's real wire status mapping. A permissive HTTP
+# double used to accept 202 even though the ESP32 returned 500 to browsers.
+idf=(a.esphome_root/'components/web_server_idf/web_server_idf.cpp').read_text(encoding='utf-8')
+init_response=extract('void AsyncWebServerRequest::init_response_(',idf)
+status_cases=re.findall(r'case (\d+):\s*status = HTTPD_(\d+);',init_response)
+fallback=re.search(r'default:\s*status = HTTPD_(\d+);',init_response)
+assert status_cases and fallback, 'unrecognized IDF status mapping; update HTTP double'
+wire_status=''.join(f'case {code}: return {wire};' for code,wire in status_cases)
+wire_status+='default: return '+fallback.group(1)+';'
 
 host=r'''
 #pragma once
 #include <cassert>
 #include <cstring>
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <map>
@@ -38,25 +50,41 @@ host=r'''
 #include <vector>
 #define ESP_LOGD(...)
 enum {HTTP_GET,HTTP_POST};
+constexpr uint8_t ESPHOME_WEBSERVER_INDEX_HTML[]="<link rel=stylesheet href=/0.css><script type=module src=/0.js></script><esp-app></esp-app>";
+constexpr size_t ESPHOME_WEBSERVER_INDEX_HTML_SIZE=sizeof(ESPHOME_WEBSERVER_INDEX_HTML)-1;
 struct AsyncWebServerResponse {int status;std::string content_type,body;std::map<std::string,std::string>headers;void addHeader(std::string k,std::string v){headers[k]=v;}};
+inline unsigned active_json_documents=0;
 struct AsyncWebServerRequest {
+ static int wire_status(int code){switch(code){/* IDF_STATUS_MAPPING */}}
  static constexpr int URL_BUF_SIZE=128;
  std::string url;int method_=HTTP_GET,status=0;
  std::map<std::string,std::string>headers,args;
  AsyncWebServerResponse response{};
- std::string_view url_to(char*){return url;}
+ std::string url_to(char*){return url;}
  int method(){return method_;}
  std::optional<std::string>get_header(std::string k){if(!headers.count(k))return{};return headers[k];}
  std::string arg(std::string k){return args.count(k)?args[k]:"";}
- AsyncWebServerResponse*beginResponse(int s,std::string type,std::string body){response={s,type,body,{}};return &response;}
- void send(AsyncWebServerResponse*r){status=r->status;}
- void send(int s,const char*type="",const char*body=""){status=s;response={s,type,body,{}};}
+ AsyncWebServerResponse*beginResponse(int s,std::string type,std::string body=""){response={wire_status(s),type,body,{}};return &response;}
+ AsyncWebServerResponse*beginResponse(int s,std::string type,const uint8_t*data,size_t len){return beginResponse(s,type,std::string(reinterpret_cast<const char*>(data),len));}
+ void send(AsyncWebServerResponse*r){assert(!active_json_documents);status=r->status;}
+ void send(int s,const char*type="",const char*body=""){send(beginResponse(s,type,body));}
+ void redirect(const std::string&url){assert(!active_json_documents);status=302;response={302,"","",{{"Location",url}}};}
 };
+inline int httpd_resp_set_status(AsyncWebServerRequest &r,const char*line){r.response.status=std::atoi(line);return 0;}
 struct AsyncWebHandler {virtual ~AsyncWebHandler()=default;virtual bool canHandle(AsyncWebServerRequest*)const=0;virtual void handleRequest(AsyncWebServerRequest*)=0;};
 struct JsonArray;
-struct JsonValue {template<typename T>JsonValue&operator=(const T&){return *this;}template<typename T>T to(){return {};}};
-struct JsonObject {JsonValue operator[](const char*){return {};}};
+inline std::optional<bool> emitted_ir_fault;
+struct JsonValue {const char *key;template<typename T>JsonValue&operator=(const T&){return *this;}
+ JsonValue&operator=(bool value){if(std::string_view(key)=="ir_fault")emitted_ir_fault=value;return *this;}
+ template<typename T>T to(){return {};}};
+struct JsonObject {JsonValue operator[](const char*key){return {key};}};
 struct JsonArray {template<typename T>T add(){return {};}};
+struct JsonDocument {
+ JsonDocument(){++active_json_documents;}~JsonDocument(){--active_json_documents;}
+ template<typename T>T to(){return {};} bool overflowed()const{return false;}
+};
+inline size_t measureJson(const JsonDocument&){return 2;}
+inline void serializeJson(const JsonDocument&,std::string&body){body="{}";}
 namespace esphome {
 namespace setup_priority {constexpr float WIFI=250.0f;}
 struct Component {
@@ -105,11 +133,43 @@ struct ScanResultsLock {explicit ScanResultsLock(WiFiComponent*){}};
 struct Preferences {int syncs=0;void sync(){syncs++;}};
 inline Preferences preferences;
 inline Preferences*global_preferences=&preferences;
+namespace bc7215a {
+constexpr unsigned LEARNED_CAPACITY=301;
+struct LearnedKey{uint8_t temperature=25,mode=1,fan=0,power=1;};
+struct LearnedSlot{LearnedKey key;bool present=false;};
+struct LearnedRecord{
+ LearnedKey key;struct {unsigned count=1;uint8_t status[4]{0x12};
+ struct {uint16_t bitLen=8;uint8_t data[512]{42};}data[4];
+ struct {uint8_t signature=0x12,format[32]{};}format[4];}raw;
+};
+struct FactoryProfile{unsigned id;const char*name;};
+struct LearnedModel{char remote_id[65]{};};
+struct LearnedStatus{unsigned source=0,revision=0,count=0;bool learning=false,sample_received=false,manageable=true,ir_fault=false;char slot_bits[77]{};LearnedModel model{};int learning_slot=-1;};
+struct BC7215AClimate{
+ bool learning=false,manageable=true,read_ok=true,ir_fault=false;unsigned source=0,revision=0,starts=0,cancels=0,deletes=0;
+ unsigned last_mode=0,last_temperature=0,last_fan=0,last_power=0,last_slot=0;
+ LearnedSlot slot;LearnedModel model{};
+ LearnedStatus learned_status(){LearnedStatus s;s.source=source;s.revision=revision;s.count=slot.present?1:0;s.learning=learning;s.manageable=manageable;s.ir_fault=ir_fault;s.model=model;return s;}
+ unsigned code_source(){return source;}unsigned learned_count(){return slot.present?1:0;}
+ unsigned learned_revision(){return revision;}bool is_learning(){return learning;}
+ bool has_learning_sample(){return false;}bool can_manage_codes(){return manageable;}
+ const LearnedSlot*learned_slot(unsigned){return &slot;}
+ static unsigned factory_profile_count(){return 1;}
+ static bool valid_remote_id(std::string_view id){return !id.empty()&&id.size()<=64;}
+ void bind_learned_model(const std::string&id,bool){assert(valid_remote_id(id));model={};memcpy(model.remote_id,id.data(),id.size());}
+ static const FactoryProfile&factory_profile(unsigned){static FactoryProfile p{0x10001234,"Factory"};return p;}
+ bool read_learned_code(unsigned s,LearnedRecord&){last_slot=s;return read_ok;}
+ void start_learning(unsigned m,unsigned t,unsigned f,unsigned p){starts++;last_mode=m;last_temperature=t;last_fan=f;last_power=p;learning=true;manageable=false;}
+ void cancel_learning(){cancels++;learning=false;manageable=true;}
+ void select_code_source(unsigned s){source=s;}
+ void delete_learned_code(unsigned s){deletes++;last_slot=s;}
+};
+}
 }
 '''
 
-(b/'host.h').write_text(host,encoding='utf-8')
-for rel in ('core/component.h','core/application.h','components/web_server_base/web_server_base.h','components/web_server/web_server.h','components/wifi/wifi_component.h','components/json/json_util.h'):
+(b/'host.h').write_text(host.replace('/* IDF_STATUS_MAPPING */',wire_status),encoding='utf-8')
+for rel in ('core/component.h','core/application.h','components/web_server_base/web_server_base.h','components/web_server/web_server.h','components/wifi/wifi_component.h','components/json/json_util.h','components/bc7215a/bc7215a_climate.h'):
     dest=b/'esphome'/rel;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_text('#pragma once\n#include "host.h"\n')
 
 methods='\nnamespace esphome::wifi {\n'+ '\n'.join(extract(sig) for sig in (
@@ -123,6 +183,9 @@ AsyncWebServerRequest save_request(std::string ssid="New Wi-Fi",std::string pass
  AsyncWebServerRequest r;r.url="/provision/save";r.method_=HTTP_POST;
  r.headers={{"X-BC7215-Request","1"},{"Origin","http://bc7215a-c3-aabbcc.local"},{"Host","bc7215a-c3-aabbcc.local"}};
  r.args={{"ssid",ssid},{"psk",password}};return r;
+}
+void assert_accepted(const AsyncWebServerRequest& r) {
+ assert(r.status==200 && r.response.content_type=="application/json" && r.response.body=="{\"accepted\":true}");
 }
 int main(){
  web_server_base::WebServerBase base;web_server::WebServer server;
@@ -173,11 +236,85 @@ int main(){
   if(which==3)request.args["ssid"]="";
   if(which==4)request.args["psk"]="short";
   if(which==5)request.args["ssid"]=std::string(33,'x');
-  portal.handleRequest(&request);assert((request.status==400||request.status==403)&&portal.timeouts.empty());
+  portal.handleRequest(&request);assert(request.status==(which==2?405:which<2?403:400)&&portal.timeouts.empty());
  }
  request=save_request("Open network","");portal.handleRequest(&request);assert(request.status==200);portal.run_timeout("save_wifi");
  assert(network.requested_ssid=="Open network"&&network.requested_password.empty());
- std::cout<<"PASS production Portal: upstream save-only regression, delayed connected reconnect, AP preserved on retries, last submission wins, accepted-only response, origin/marker/length validation and open network\n";
+ // New learning APIs use atomic parameter sets and defer mutations to the loop.
+ request={};request.url="/learned/config";portal.handleRequest(&request);assert(request.status==503);
+ for(const char *url:{"/wifi","/generate_204","/hotspot-detect.html","/connecttest.txt","/ncsi.txt"}){
+  request={};request.url=url;portal.handleRequest(&request);
+  assert(request.status==302 && request.response.headers.at("Location")=="/#wifi");
+ }
+ bc7215a::BC7215AClimate climate;portal.set_climate(&climate);
+ for(const char *page:{"/learn","/learn/"}){
+  request={};request.url=page;assert(portal.canHandle(&request));portal.handleRequest(&request);
+  assert(request.status==200&&request.response.content_type=="text/html; charset=utf-8");
+  assert(request.response.body.find("src=/0.js")!=std::string::npos&&request.response.headers.at("Cache-Control")=="no-store");
+  request.method_=HTTP_POST;portal.handleRequest(&request);assert(request.status==405);
+ }
+ request.url="/learn/other";assert(!portal.canHandle(&request));
+ request={};request.url="/learned/config";portal.handleRequest(&request);
+ assert(request.status==200&&request.response.headers.at("Cache-Control")=="no-store");
+ assert(emitted_ir_fault.has_value()&&!*emitted_ir_fault);
+ climate.ir_fault=true;portal.handleRequest(&request);assert(request.status==200&&*emitted_ir_fault);
+ climate.ir_fault=false;
+ for(const char *url:{"/provision/config","/learned/config","/learned/code"}){
+  request={};request.url=url;request.args={{"slot","0"}};assert(portal.canHandle(&request));portal.handleRequest(&request);
+  assert(request.status==200&&request.response.content_type=="application/json"&&request.response.body=="{}");
+  request.method_=HTTP_POST;portal.handleRequest(&request);assert(request.status==405);
+ }
+ for(const char *url:{"/","/0.css","/0.js"}){
+  request={};request.url=url;assert(portal.canHandle(&request));portal.handleRequest(&request);assert(request.status==200);
+ }
+ request={};request.url="/learned/no-such-route";assert(!portal.canHandle(&request));portal.handleRequest(&request);
+ assert(request.status==404&&portal.timeouts.empty());
+ request=save_request();request.url="/learned/start";request.args={{"mode","2"},{"temperature","27"},{"fan","3"},{"power","1"}};
+ assert(portal.canHandle(&request));portal.handleRequest(&request);
+ assert_accepted(request);assert(climate.starts==0);
+ auto duplicate=request;portal.handleRequest(&duplicate);assert(duplicate.status==409);
+ portal.run_timeout("learned_command");
+ assert(climate.starts==1&&climate.last_mode==2&&climate.last_temperature==27&&climate.last_fan==3&&climate.last_power==1);
+ request=save_request();request.url="/learned/code";request.method_=HTTP_GET;request.args={{"slot","0"}};
+ portal.handleRequest(&request);assert(request.status==409);
+ request=save_request();request.url="/learned/cancel";portal.handleRequest(&request);assert_accepted(request);
+ portal.run_timeout("learned_command");assert(climate.cancels==1&&climate.manageable);
+ for(const char*value:{"-1","301","1x","4294967295","99999999999999",""}){
+  request=save_request();request.url="/learned/delete";request.args={{"slot",value}};
+  portal.handleRequest(&request);assert(request.status==400&&portal.timeouts.empty());
+ }
+ for(int which=0;which<7;which++){
+  request=save_request();request.url="/learned/start";request.args={{"mode","1"},{"temperature","25"},{"fan","0"},{"power","1"}};
+  if(which==0)request.headers.erase("X-BC7215-Request");
+  if(which==1)request.headers["Origin"]="http://unrelated.example";
+  if(which==2)request.args["mode"]="5";
+  if(which==3)request.args["temperature"]="15";
+  if(which==4)request.args["fan"]="4";
+  if(which==5)request.args["power"]="true";
+  if(which==6)request.method_=HTTP_GET;
+  portal.handleRequest(&request);assert(request.status==(which==6?405:which<2?403:400)&&portal.timeouts.empty());
+ }
+ request=save_request();request.url="/learned/source";request.args={{"source","268440116"}};
+ portal.handleRequest(&request);assert_accepted(request);portal.run_timeout("learned_command");assert(climate.source==268440116);
+ request=save_request();request.url="/learned/delete";request.args={{"slot","300"}};
+ portal.handleRequest(&request);assert_accepted(request);portal.run_timeout("learned_command");assert(climate.deletes==1&&climate.last_slot==300);
+ request={};request.url="/learned/code";request.args={{"slot","300"}};
+ portal.handleRequest(&request);assert(request.status==200&&climate.last_slot==300);
+ climate.read_ok=false;portal.handleRequest(&request);assert(request.status==404);
+ request=save_request();request.url="/learned/bind";request.args={{"remote_id","remote-a"},{"adopt","0"}};
+ assert(portal.canHandle(&request));climate.slot.present=true;portal.handleRequest(&request);
+ assert(request.status==409&&portal.timeouts.empty());
+ request.args["adopt"]="1";portal.handleRequest(&request);assert_accepted(request);assert(climate.model.remote_id[0]=='\0');
+ portal.run_timeout("learned_command");assert(std::string(climate.model.remote_id)=="remote-a");
+ request.args["remote_id"]="remote-b";portal.handleRequest(&request);assert(request.status==409);
+ request.args["remote_id"]="";portal.handleRequest(&request);assert(request.status==400);
+ request=save_request();request.url="/learned/start";request.args={{"mode","1"},{"temperature","25"},{"fan","0"},{"power","1"},{"remote_id","remote-b"}};
+ portal.handleRequest(&request);assert(request.status==409&&portal.timeouts.empty());
+ request.args["remote_id"]="remote-a";portal.handleRequest(&request);assert_accepted(request);
+ portal.run_timeout("learned_command");assert(climate.starts==2);
+ std::cout<<"PASS dedicated page, model binding, adoption confirmation and stale-client capture rejection\n";
+ std::cout<<"PASS native HTTP statuses and queued acknowledgement for all five learning actions\n";
+ std::cout<<"PASS production Portal: connected/AP Wi-Fi lifecycle and validation; learning routes, atomic parameters, main-loop deferral, duplicate/busy guards, cancellation, range/origin checks and raw export\n";
 }
 '''
 (b/'main.cpp').write_text('#include "portal.h"\n'+methods+tests,encoding='utf-8')

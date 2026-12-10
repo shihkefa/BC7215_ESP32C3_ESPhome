@@ -25,6 +25,7 @@ automation=textwrap.dedent(y[y.index('          using namespace esphome::bc7215a
 pre=r'''
 #include "status_led.h"
 #include <cassert>
+#include <mutex>
 uint32_t now=0;uint32_t millis(){return now;}
 #include <string>
 #include <iostream>
@@ -41,11 +42,14 @@ mock=r'''
  Sensor *match_info_=&match,*pairing_id_=&identity,*paired_=&paired,*known_sensor_=&known;
  bool pending_=false, paired_ok_=false,known_=false,restore=false,count_ok=true;
  unsigned rx_recovery_stage_=0;bool rx_watch_=false;
+ unsigned code_source_=0;bool restore_code_source_(){return false;}
+ std::recursive_mutex learning_mutex_;
  PairingData candidate_,saved_{42}; std::string status;
  bool apply_pairing_(const PairingData &){return restore;}
  bool count_candidates_(){if(!count_ok)phase_=FAULT;return count_ok;}
  void publish_match_(){} void listen_(){phase_=LISTEN;}
  void status_message_(const char *s){status=s;}
+ static unsigned factory_profile_count(){return 0;}
  bool is_pairing()const; void start_pairing(); void cancel_pairing();
 };
 struct Light {

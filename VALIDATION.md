@@ -1,32 +1,9 @@
-# v1.0.33 驗證紀錄
+# v2.1.3 驗證紀錄
 
-## 本機回歸：16 組通過
+以 ESPHome 2026.8.2 和 ESP-IDF 5.5.5 編譯 ESP32-C3 4 MB。應用映像為 1,697,488 bytes，OTA 分割區為 1,835,008 bytes，靜態 RAM 用量為 125,868 bytes。兩個映像的 SHA-256 列於 [韌體校驗碼](firmware/SHA256SUMS.txt)。
 
-- core、vendor_core、capture、driver_recovery、idf_driver、idf_packet、identity、pairing_led、communication、uart_backlog。
-- matter_bridge、matter_fan、matter_window、matter_sdk_routing、matter_thermostat。
-- portal（完整 production Portal，載入本機 ESPHome save_wifi_sta／set_sta／connect_soon_ 方法；執行時提供 --esphome-root）。
-- 真驅動 UART backlog 測試在原 v1.0.32 可重現失敗；新版涵蓋 1–4 段、32 次連按、REV／跳脫、資料分批到達、getter 順序與 TX ACK。
-- 核心涵蓋 100 次未知風速→低風速恢復、發送中排入新溫度／關機、配對與 NVS 布局、原廠接收無 IR 重送及逾時不自動重送。
-- Thermostat 測試從鎖定 SDK 抽出 enum 與 SystemMode 驗證分支，重現 CoolingOnly 拒絕 Heat；確認新產生器、升級 on_boot 修正順序。
-- 配對視窗涵蓋首次與追加的 pending／rollback／retry、真正完成才隱藏、逾時及清除紀錄。
-- 直接抽取 YAML 溫度轉換及實際屬性 writer，測有效值→NaN／無限值／越界 null→恢復。
+在舊版驅動的回歸測試中，BC7215 接收期間的 BUSY 高電位持續超過 250 ms，補送接收模式指令會鎖定通訊錯誤。v2.1.3 在相同條件下繼續讀取資料，等 BUSY 解除、緩衝區讀空後才送出一次接收模式指令。18 組主機回歸、5 組 ESPHome 配置檢查及網頁瀏覽器回歸已通過。
 
-## 瀏覽器
+v2.1.3 已在原機完成 OTA。此次開機直接收到 BC7215 的完成回覆並載回原配對。快速連按與長時間接收仍待實機確認。若重新開機時首次探測失敗，可執行「重新檢查通訊」。
 
-Chromium v33 模擬裝置回歸通過，新增『選單保持焦點仍顯示 SSE 實際風速』；舊 v32 最小案例確實失敗。其他涵蓋配對／候選／取消、模式溫度風速、Matter QR 條件、Wi-Fi POST 與錯誤、來源與 SSID 安全、清除確認、離線停用、手機無水平溢位，以及沒有擺風文字／按鈕／請求。所有資源本機載入，無 JS 例外。
-
-## 邊界
-
-主機測試與模擬網頁不能代替實機冷氣、Apple 家庭及長時間穩定驗收。本次未刷機或操作實體紅外。
-
-## 編譯與交付
-
-ESPHome 2026.8.2／ESP-IDF 5.5.5，C3 4MB 編譯連結成功；應用 1,648,656 bytes。原始碼 C/C++/header 與編譯副本逐檔相同，舊擺風原始檔未殘留。生成空調端點僅 MultiSpeed／Auto，沒有 Rocking／RockSetting；生成 API 設定沒有學習按鈕或狀態。檢查 BIN 內含新版壓縮網頁、無舊學習文字，容量未超過 OTA 槽。
-
-## 儲存相容性與回報保護
-
-- 空調 PairingData 維持 4,420 bytes，主配對儲存鍵與候選識別不變；舊獨立擺風樣本不再讀取。不自動清除 Matter 家庭。
-- 原廠遙控器接收不觸發紅外重送；本機狀態回報使用 LocalReportGuard 阻斷 Matter 同步回呼，避免回授造成自發控制。
-- Matter SDK 鎖定 `davidvtwout/esp_matter 1.6.0~2`，component hash 為 `67c766e18e2fbc05707c8bf0e806cd35c40a361837c3c836bd7573730ec8ce60`。此保護依據該版 SDK 的同步回呼路徑；升級 SDK 時需重新驗證。
-- UART 完整資料與格式由上層消費後才處理下一段，不增加無界佇列；未確認完成的紅外指令不自動重送。
-- 仍需實機驗收快速連按、多段訊號品牌、手機紅外干擾恢復及長時間運作。Apple 家庭的顏色與舊介面快取由控制器決定。
+米家拆機模組的 6 位元組控制回傳與冷氣實際動作已在 v2.1.2 驗證。v2.1.3 已確認模組在線，未逐項重測米家控制與 Matter 配對。接線圖採用開發板 3V3 供應 12G，穩壓器的負載餘裕需依實際開發板確認。

@@ -24,6 +24,7 @@ def extract(name):
 
 pre = r'''
 #include <algorithm>
+#include <mutex>
 #include <cassert>
 #include <cstdarg>
 #include <cstdint>
@@ -82,13 +83,14 @@ struct AC {bool capture_overflow=false;int sampleCount=0;
  void resumeCapture(){} void setCaptureProfile(int,const int*,const int*){}
 };
 struct BC7215AClimate {
- enum Phase {PROBE,PAIR,EXTRA,LISTEN,TX_ON,TX_SETTINGS,TX_OFF,FAULT,PROBE_WAKE,PROBE_TX_WAIT,UNPAIRED} phase_=PROBE;
+ enum Phase {PROBE,PAIR,EXTRA,LISTEN,TX_ON,TX_SETTINGS,TX_OFF,FAULT,PROBE_WAKE,PROBE_TX_WAIT,UNPAIRED,LEARN,TX_LEARNED,TX_LEARNED_GAP} phase_=PROBE;
  uart::UARTComponent bus;UARTStream stream{&bus};UARTStream*stream_=&stream;
  Driver driver{&stream};Driver*driver_=&driver;AC ac;AC*ac_=&ac;
  Pin mod{0},busy{1};Pin*mod_=&mod;Pin*busy_=&busy;
  Sensor paired,known;Sensor*paired_=&paired;Sensor*known_sensor_=&known;
  bool pending_=false,known_=false,paired_ok_=false,error=false,restore=false;
  bool matter_command_debounce_=false;uint32_t matter_command_since_=0;
+ bool external_uart_window_=false;uint32_t external_uart_since_=0;
  void recover_failed_tx_(const char*){assert(false && "TX recovery is tested in the full component suite");}
  struct Pair {int marker;struct {int count=0,data[4]{},status[4]{};} base;
    Pair(int n=0):marker(n){} operator int()const{return marker;}};
@@ -97,6 +99,10 @@ struct BC7215AClimate {
  struct TextSensor{void publish_state(const char*){}};
  TextSensor *match_info_=nullptr,*pairing_id_=nullptr;
  unsigned rx_recovery_stage_=0;bool rx_watch_=false;
+ unsigned code_source_=0,learning_since_=0,learned_segment_=0;
+ std::recursive_mutex learning_mutex_;
+ struct {struct {unsigned count=0;} raw;} learned_work_;
+ bool restore_code_source_(){return false;}void cancel_learning(){}void send_learned_segment_(){}
  bool service_rx_recovery_(){return false;} void service_rx_watch_(){}
  uint32_t since_=0,probe_rx_start_=0,probe_tx_start_=0,diagnostic_since_=0;
  std::string status;

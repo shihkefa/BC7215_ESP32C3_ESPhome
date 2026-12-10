@@ -60,6 +60,21 @@ int main(){
  d.setTx();d.resetReceiveState();d.abortCommand();delay(40);d.setShutDown();
  u.rx={0x7a};CHECK(d.cmdCompleted());d.setRx();delay(50);d.setRxMode(1);
  CHECK(!d.isBusy());CHECK(digitalRead(0)==HIGH);
+ // Sustained RX BUSY must defer the mode byte without blocking/faulting.
+ d.setRx();gpio_levels[1]=HIGH;n=u.tx.size();auto before=millis();d.setRxMode(1);
+ CHECK(!d.io_error&&millis()==before&&u.tx.size()==n);
+ for(int i=0;i<100;++i){delay(10);d.isBusy();}
+ CHECK(!d.io_error&&u.tx.size()==n);
+ // Continue draining data while BUSY; send only after RX is empty and BUSY low.
+ u.rx={0x55,0x12,8,0,0x7a};CHECK(d.dataReady());
+ CHECK(d.getData(data)==0x12&&data.bitLen==8&&data.data[0]==0x55);
+ CHECK(u.tx.size()==n);gpio_levels[1]=LOW;d.isBusy();
+ CHECK(u.tx.size()==n+1&&u.tx.back()==1&&!d.io_error);d.isBusy();CHECK(u.tx.size()==n+1);
+ // Coalesce mode changes and cancel them on TX/reset; never leak a mode byte into IR.
+ gpio_levels[1]=HIGH;d.setRxMode(0);d.setRxMode(1);gpio_levels[1]=LOW;d.isBusy();
+ CHECK(u.tx.size()==n+2&&u.tx.back()==1);
+ gpio_levels[1]=HIGH;d.setRxMode(1);d.setTx();gpio_levels[1]=LOW;d.isBusy();CHECK(u.tx.size()==n+2);
+ d.setRx();gpio_levels[1]=HIGH;d.setRxMode(1);d.resetReceiveState();gpio_levels[1]=LOW;d.isBusy();CHECK(u.tx.size()==n+2);
  d.setTx();gpio_levels[1]=1;n=u.tx.size();d.abortCommand();CHECK(d.io_error&&u.tx.size()==n);
  std::cout<<"PASS IDF real driver: MOD readback, RX mode, RX bytes, TX guard, IR bytes, ACK, recovery, BUSY timeout\\n";
 }
@@ -68,7 +83,7 @@ exe=b/'idf_driver.exe'
 subprocess.run([a.cxx,'c++','-std=c++17','-I'+str(b),'-I'+str(c),str(c/'bc7215.cpp'),str(b/'main.cpp'),'-o',str(exe)],check=True)
 r = subprocess.run([str(exe)])
 if a.expect_broken:
-    if r.returncode == 0: raise SystemExit('Expected v1.0.22 regression was not reproduced')
-    print('PASS: v1.0.22 regression reproduced')
+    if r.returncode == 0: raise SystemExit('Expected regression in supplied baseline was not reproduced')
+    print('PASS: regression in supplied baseline reproduced')
 else:
     r.check_returncode()

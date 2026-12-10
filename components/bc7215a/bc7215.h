@@ -343,6 +343,9 @@ private:
 	// === Private Member Variables ===
 	
 	Stream&         uart;           ///< Reference to serial communication stream
+    bool rxModePending{false};
+    uint8_t pendingRxMode{1};
+    void serviceRxMode();
 	int             modPin;         ///< Digital pin number for MOD signal control
 	int             busyPin;        ///< Digital pin number for BUSY signal monitoring
 	

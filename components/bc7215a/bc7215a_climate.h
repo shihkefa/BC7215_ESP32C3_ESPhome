@@ -8,6 +8,9 @@
 #include "esphome/components/binary_sensor/binary_sensor.h"
 #include "esphome/components/sensor/sensor.h"
 #include "bc7215ac.h"
+#include "learned_storage.h"
+#include <mutex>
+#include <string_view>
 
 namespace esphome::bc7215a {
 // Adapt the existing vendor driver to ESPHome's UART (19200 8N2).
@@ -61,6 +64,41 @@ struct Settings {
   int temperature{25}, mode{1}, fan{0};
   bool power{false};
 };
+// Separate from PairingData: upgrades must preserve the original pairing layout.
+struct LearnedKey {
+  uint8_t temperature{25}, mode{1}, fan{0}, power{0};
+};
+struct LearnedRecord {
+  uint32_t magic{0};
+  LearnedKey key{};
+  Capture raw{};
+  uint32_t checksum{0};
+};
+struct LearnedSlot {
+  LearnedKey key{};
+  uint32_t fingerprint{0};
+  bool present{false};
+};
+struct FactoryCode {
+  uint32_t profile;
+  LearnedKey key;
+  uint16_t size;
+  const uint8_t *bytes;
+};
+struct FactoryProfile { uint32_t id; const char *name; bool complete_by_mode{false}; };
+// One absolute OFF code plus every 16..30 C / five modes / four fan setting.
+static constexpr unsigned LEARNED_CAPACITY = 301;
+struct LearnedModel {
+  char remote_id[65]{};
+};
+struct LearnedStatus {
+  uint32_t source{0}, revision{0};
+  unsigned count{0};
+  bool learning{false}, sample_received{false}, manageable{false}, ir_fault{false};
+  int learning_slot{-1};
+  LearnedModel model{};
+  char slot_bits[(LEARNED_CAPACITY + 3) / 4 + 1]{};
+};
 
 class BC7215AClimate : public Component, public climate::Climate, public uart::UARTDevice {
  public:
@@ -76,6 +114,7 @@ class BC7215AClimate : public Component, public climate::Climate, public uart::U
   void set_match_info(text_sensor::TextSensor *s) { match_info_ = s; }
   void set_pairing_id(text_sensor::TextSensor *s) { pairing_id_ = s; }
   void set_library_version(text_sensor::TextSensor *s) { version_ = s; }
+  void set_learned_info(text_sensor::TextSensor *s) { learned_info_ = s; }
   void set_paired(binary_sensor::BinarySensor *s) { paired_ = s; }
   void set_state_known(binary_sensor::BinarySensor *s) { known_sensor_ = s; }
   void matter_set_system_mode(uint8_t mode);
@@ -87,18 +126,74 @@ class BC7215AClimate : public Component, public climate::Climate, public uart::U
   uint8_t matter_running_mode() const;
   uint16_t matter_running_state() const;
   int16_t matter_target_temperature_centi() const;
+  // All bridges use the same desired/active queue; no bridge transmits IR directly.
+  bool request_external_control(int power, int mode, float temperature, int fan);
+  bool read_external_state(Settings &out) const;
+  bool begin_external_uart_window();
+  void end_external_uart_window() { external_uart_window_ = false; }
   void start_pairing();
   void next_match();
   void cancel_pairing();
   void retry_communication();
   void recover_reception();
   bool is_pairing() const;
+  bool start_learning(int mode, int temperature, int fan, bool power);
+  static bool valid_remote_id(std::string_view id);
+  bool bind_learned_model(const std::string &id, bool adopt_existing);
+  void cancel_learning();
+  bool select_code_source(uint32_t source);
+  bool delete_learned_code(unsigned slot);
+  bool can_manage_codes() const;
+  bool is_learning() const { return phase_ == LEARN; }
+  bool has_learning_sample() const { return learning_first_; }
+  uint32_t learned_revision() const { return learned_revision_; }
+  uint32_t code_source() const { return code_source_; }
+  unsigned learned_count() const;
+  LearnedStatus learned_status() const;
+  bool read_learned_code(unsigned slot, LearnedRecord &out);
+  static unsigned factory_profile_count();
+  static const FactoryProfile &factory_profile(unsigned index);
  protected:
   climate::ClimateTraits traits() override;
   void setup_environment_sensors_();
   void control(const climate::ClimateCall &call) override;
   enum Phase { PROBE, PAIR, EXTRA, LISTEN, TX_ON, TX_SETTINGS, TX_OFF, FAULT,
-               PROBE_WAKE, PROBE_TX_WAIT, UNPAIRED } phase_{PROBE};
+               PROBE_WAKE, PROBE_TX_WAIT, UNPAIRED, LEARN, TX_LEARNED, TX_LEARNED_GAP } phase_{PROBE};
+  void setup_learned_();
+  bool save_code_source_(uint32_t source);
+  bool restore_code_source_();
+  void publish_learned_();
+  void received_learning_();
+  void received_learned_();
+  bool try_factory_pairing_(const Capture &raw);
+  bool load_code_(uint32_t source, const LearnedKey &key, LearnedRecord &out);
+  bool begin_learned_command_();
+  bool load_factory_mode_default_();
+  void send_learned_segment_();
+  static bool valid_learned_(const Capture &raw);
+  static bool same_learned_(const Capture &a, const Capture &b);
+  static uint32_t learned_fingerprint_(const Capture &raw);
+  static uint32_t learned_checksum_(const LearnedRecord &record);
+  static bool valid_record_(const LearnedRecord &record);
+  static bool decode_factory_(const FactoryCode &code, LearnedRecord &out);
+  static unsigned learned_index_(const LearnedKey &key);
+  static size_t encode_record_(const LearnedRecord &record, uint8_t *out);
+  static bool decode_record_(const uint8_t *data, size_t size, LearnedRecord &out);
+  bool write_learned_(unsigned slot, const LearnedRecord &record);
+  ESPPreferenceObject code_source_pref_;
+  ESPPreferenceObject learned_model_pref_;
+  LearnedModel learned_model_{};
+  mutable std::recursive_mutex learning_mutex_;
+  LearnedStorage *learned_storage_{nullptr};
+  uint8_t learned_bytes_[2220]{};
+  uint32_t code_source_{0}; // 0: vendor rules, 1: device library, >=256: factory profile.
+  LearnedSlot learned_slots_[LEARNED_CAPACITY]{};
+  LearnedRecord learned_work_{}, learned_verify_{};
+  bool learning_first_{false};
+  uint32_t learning_since_{0};
+  uint32_t learned_revision_{0};
+  uint8_t learned_segment_{0};
+  text_sensor::TextSensor *learned_info_{nullptr};
   void status_message_(const char *message);
   void fault_(const char *message);
   void recover_failed_tx_(const char *message);
@@ -122,6 +217,8 @@ class BC7215AClimate : public Component, public climate::Climate, public uart::U
   bool count_candidates_();
   void begin_command_();
   bool matter_command_debounce_{false};
+  bool external_uart_window_{false};
+  uint32_t external_uart_since_{0};
   uint32_t matter_command_since_{0};
   void send_settings_();
   void finish_command_();
@@ -147,6 +244,7 @@ class BC7215AClimate : public Component, public climate::Climate, public uart::U
   PairingData saved_{}, candidate_{};
   Settings current_{}, desired_{}, active_{};
   bool paired_ok_{false}, known_{false}, pending_{false}, explicit_off_{false};
+  bool requested_mode_{false}, requested_temperature_{false}, requested_fan_{false};
   uint8_t extra_type_{0};
   uint16_t candidate_count_{0};
   bool candidate_count_limited_{false};

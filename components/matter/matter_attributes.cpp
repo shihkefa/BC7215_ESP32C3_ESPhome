@@ -265,6 +265,9 @@ MatterAttributeDispatchGuard::~MatterAttributeDispatchGuard() {
 }
 
 void MatterComponent::report_ac_fan(uint16_t endpoint_id, uint8_t mode) {
+  // Climate setup publishes before CHIP starts. The post-setup automation
+  // republishes the restored state once the CHIP work queue is ready.
+  if (!this->stack_started()) return;
   auto *state = new AcFanReport{endpoint_id, mode};
   const auto err = chip::DeviceLayer::PlatformMgr().ScheduleWork(
       report_ac_fan_on_matter_thread, reinterpret_cast<intptr_t>(state));
@@ -276,6 +279,7 @@ void MatterComponent::report_ac_fan(uint16_t endpoint_id, uint8_t mode) {
 
 void set_attribute_value(uint16_t endpoint_id, uint32_t cluster_id,
                          uint32_t attribute_id, MatterAttributeValue value) {
+  if (global_matter_component == nullptr || !global_matter_component->stack_started()) return;
   // Also allow corrective reports from inside an on_attribute callback (for
   // example rejecting a command). The CHIP-thread report scope blocks echoes.
 

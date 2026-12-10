@@ -361,9 +361,9 @@ void MatterComponent::setup() {
     ESP_LOGE(TAG, "Failed to start Matter: %s", esp_err_to_name(err));
     this->mark_failed();
     return;
-  } else {
-    ESP_LOGD(TAG, "Matter started successfully");
   }
+  this->stack_started_ = true;
+  ESP_LOGD(TAG, "Matter started successfully");
 
   esp_matter::client::binding_manager_init();
   // BC7215 restores its own state and publishes it on boot. Replaying Matter

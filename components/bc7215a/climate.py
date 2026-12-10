@@ -33,6 +33,7 @@ CONFIG_SCHEMA = cv.All(
         cv.Optional("match_info"): text_sensor.text_sensor_schema(),
         cv.Optional("pairing_id"): text_sensor.text_sensor_schema(),
         cv.Optional("library_version"): text_sensor.text_sensor_schema(),
+        cv.Optional("learned_info"): text_sensor.text_sensor_schema(),
         cv.Optional("paired"): binary_sensor.binary_sensor_schema(),
         cv.Optional("state_known"): binary_sensor.binary_sensor_schema(),
     }).extend(uart.UART_DEVICE_SCHEMA).extend(cv.COMPONENT_SCHEMA),
@@ -55,8 +56,8 @@ async def to_code(config):
     for name in ("mod_pin", "busy_pin"):
         pin = await cg.gpio_pin_expression(config[name])
         cg.add(getattr(var, "set_" + name)(pin))
-    for name in ("status", "match_info", "pairing_id", "library_version", "paired", "state_known"):
+    for name in ("status", "match_info", "pairing_id", "library_version", "learned_info", "paired", "state_known"):
         if name in config:
-            entity = await (text_sensor.new_text_sensor(config[name]) if name in ("status", "match_info", "pairing_id", "library_version")
+            entity = await (text_sensor.new_text_sensor(config[name]) if name in ("status", "match_info", "pairing_id", "library_version", "learned_info")
                             else binary_sensor.new_binary_sensor(config[name]))
             cg.add(getattr(var, "set_" + name)(entity))

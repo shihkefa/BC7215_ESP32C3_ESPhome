@@ -46,6 +46,10 @@ struct BC7215 {
   unsigned receive_resets=0, aborts=0, shutdowns=0;
   bool ack=true;
   bool partial=false;
+  std::vector<bc7215DataMaxPkt_t> learned_sent;
+  std::vector<bc7215FormatPkt_t> learned_formats;
+  void loadFormat(const bc7215FormatPkt_t &f){learned_formats.push_back(f);}
+  void irTx(const bc7215DataMaxPkt_t &d){learned_sent.push_back(d);ir_count++;ack=false;}
   bool receiveIncomplete()const{return partial;}
   void abortCommand(){aborts++;}
   void resetReceiveState(){receive_resets++;}

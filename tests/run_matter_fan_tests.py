@@ -80,6 +80,8 @@ struct Provider{Registry&registry(){static Registry r;return r;}};
 Provider&get_instance(){static Provider p;return p;}
 }
 struct MatterComponent {
+ bool started=false;
+ bool stack_started() const { return started; }
  void report_ac_fan(uint16_t,uint8_t);
  void dispatch_attribute_update(uint16_t,uint32_t,uint32_t attr,const esp_matter_attr_val_t&v){callbacks++;last_attr=attr;last_value=v.value;}
 };
@@ -89,6 +91,8 @@ void drain(){auto q=std::move(chip::DeviceLayer::queue);chip::DeviceLayer::queue
 body=s[s.index('unsigned local_report_depth'):s.index('std::string format_attribute_value')]
 test=r"""
 int main(){
+ component.report_ac_fan(1,3);assert(chip::DeviceLayer::queue.empty());
+ component.started=true;
  component.report_ac_fan(1,3);assert(fan.reports==0);drain();assert(fan.mode==3&&fan.speed==3&&fan.percent==100&&callbacks==0);
  for(int i=0;i<240;i++){component.report_ac_fan(1,5);drain();}
  assert(fan.mode==5&&fan.speed==0&&fan.percent==0&&callbacks==0&&local_report_depth==0);

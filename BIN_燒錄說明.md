@@ -1,14 +1,10 @@
-# v1.0.33 BIN
+# v2.1.3 接收 BUSY 穩定性修正
 
-- 既有版本優先使用 `BC7215A_v1.0.33_Matter_ota_需配網.bin` 進行 OTA。
-- 新板 USB 完整映像 `BC7215A_v1.0.33_Matter_factory_需配網.bin`，寫入位址 0x0；不要把 OTA 映像寫到 0x0。不需先擦除 Flash／NVS。
-- 本版修正 UART 多段積壓、Web 換網重連與風速顯示、Matter 暖氣驗證及配對 QR 時機、無效溫度未知回報；詳見 [驗證紀錄](VALIDATION.md)。
-- 沿用 HA、Matter、Web 全部移除擺風，保留一般空調、風速、遙控器同步、SHT40 與配網。
-- 空調配對保存格式不變，舊擺風樣本不再讀取或使用，不自動清除 Matter 配對。若 Apple 家庭仍快取舊擺葉控制，先等中樞重新連線，必要時移除該家庭中的配件後重新加入；不需擦除 Flash。
-- HA 舊學習按鈕／感測器若成為不可用殘留，可從 HA 移除。更新後重新整理網頁確認 v1.0.33。
-- AP 為 `bc7215a-c3-xxxxxx`（MAC 尾碼），密碼 `12345678`；配網網址 http://192.168.4.1/ 。連網後以實際 IP 或管理頁顯示的 .local 網址開啟。更新後若回到 AP，請重新配網。
-- RGB：離線紅亮、AP 紅閃、遙控配對藍閃、聯網綠亮。Matter 配對不改變燈號。
-- UART 19200 8N2，RX2/TX3/MOD0/BUSY1；SHT40 SDA4/SCL5；RGB8；原生 USB 日誌。
-- 本次未刷入裝置。已完成本機驗證不等於實機長時間穩定驗收；一般紅外完成回覆逾時仍需觀察，程式不會自動重送未確認的指令。
+- 已有專案韌體使用 [OTA 映像](firmware/BC7215A_v2.1.3_Matter_Mijia_ota_需配網.bin)；新板使用 [Factory 映像](firmware/BC7215A_v2.1.3_Matter_Mijia_factory_需配網.bin)，起始位址 0x0。
+- 不擦除 Flash／NVS，不重設冷氣、Matter 或 12G 配對；分割表維持原樣，不刷寫 12G。
+- 應用大小 1,697,488 bytes，OTA 槽 1,835,008 bytes；校驗見 [BIN_SHA256.txt](BIN_SHA256.txt)。
+- 相容實機擷取的 6 位元組回傳及原 7 位元組格式；操作見 [米家接線與使用](米家12G接線與使用.md)。
+- Wi-Fi 設定移轉保留原記錄，不覆寫新版本已有的有效設定。
+- 實機與測試進度見 [驗證紀錄](VALIDATION.md)，UART／發送完成不代表冷氣已執行。
 
-應用 1,648,656 bytes；OTA 槽 1,835,008 bytes。詳見 README.md 與 VALIDATION.md。
+- 本版修正接收模式要求遇到 BUSY 而被鎖成故障的路徑，並保留真正紅外發送逾時保護；實機更新結果見 VALIDATION.md。

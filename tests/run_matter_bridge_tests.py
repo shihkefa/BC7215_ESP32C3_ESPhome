@@ -48,7 +48,11 @@ namespace esp_matter::attribute {
  auto get_val_type(uint16_t,uint32_t,uint32_t){return expected_type;}
  esp_err_t report(uint16_t,uint32_t,uint32_t,esp_matter_attr_val_t*);
 }
-struct MatterComponent {void dispatch_attribute_update(uint16_t,uint32_t,uint32_t,const esp_matter_attr_val_t&){callbacks++;}};
+struct MatterComponent {
+ bool started=false;
+ bool stack_started() const { return started; }
+ void dispatch_attribute_update(uint16_t,uint32_t,uint32_t,const esp_matter_attr_val_t&){callbacks++;}
+};
 MatterComponent component;MatterComponent*global_matter_component=&component;
 std::string format_attribute_value(const esp_matter_attr_val_t&){return "test";}
 struct AttributeActionUpdate{uint16_t endpoint_id;uint32_t cluster_id,attribute_id;MatterAttributeValue value;};
@@ -86,6 +90,11 @@ esp_err_t report(uint16_t ep,uint32_t cluster,uint32_t attr,esp_matter_attr_val_
 }
 }
 int main(){
+ global_matter_component=nullptr;
+ set_attribute_value(2,6,0,true);assert(queue.empty());
+ global_matter_component=&component;
+ set_attribute_value(2,6,0,true);assert(queue.empty());
+ component.started=true;
  set_attribute_value(2,6,0,true);assert(reports==0);drain();assert(reports==1&&callbacks==0&&last.val.b);
  expected_type=ESP_MATTER_VAL_TYPE_INT16;set_attribute_value(1,0x201,0x11,int64_t(2500));drain();assert(last.val.i16==2500&&callbacks==0);
  expected_type=ESP_MATTER_VAL_TYPE_ENUM8;set_attribute_value(1,0x201,0x1c,uint64_t(3));drain();assert(last.val.u8==3&&callbacks==0);

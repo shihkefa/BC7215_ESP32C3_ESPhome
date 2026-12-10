@@ -1,0 +1,204 @@
+#include "mijia_bc7215.h"
+#include "esphome/core/hal.h"
+#include "esphome/core/log.h"
+#include <cstdio>
+#include "wifi_migration.h"
+#if defined(USE_ESP32) && defined(USE_WIFI)
+#include "esphome/components/wifi/wifi_component.h"
+#include "esphome/core/application.h"
+#include "esphome/core/preferences.h"
+#include "esphome/core/helpers.h"
+#include "esphome/core/version.h"
+#endif
+
+namespace esphome::mijia_bc7215 {
+static const char *const TAG = "mijia.bc7215";
+void MijiaBridge::setup() {
+  migrate_wifi_(); // DATA priority precedes WiFi setup; only a valid saved entry is copied.
+  if (connected_sensor_) connected_sensor_->publish_state(false);
+  publish_status_("尚未收到模組回覆");
+}
+void MijiaBridge::migrate_wifi_() {
+#if defined(USE_ESP32) && defined(USE_WIFI)
+  static_assert(sizeof(wifi::SavedWifiSettings)==98, "Review upstream Wi-Fi storage before migration");
+  if (!global_preferences || !wifi::global_wifi_component) return;
+  // v2.1.0 config hash, verified from this device's mDNS TXT before OTA.
+  // Only the known v2.1.0 preference namespace is read; no flash scan or erase.
+  const uint32_t legacy_key = fnv1a_hash_extend(0x1cfea3edU, ESPHOME_VERSION);
+  const uint32_t current_key = wifi::global_wifi_component->has_sta() ? App.get_config_version_hash() : 88491487UL;
+  if (legacy_key == current_key) return;
+  auto current = global_preferences->make_preference<wifi::SavedWifiSettings>(current_key, true);
+  auto legacy = global_preferences->make_preference<wifi::SavedWifiSettings>(legacy_key, true);
+  const auto result = migrate_saved_wifi<wifi::SavedWifiSettings>(current, legacy, *global_preferences);
+  if (result == WifiMigration::COPIED) ESP_LOGI(TAG, "Saved Wi-Fi migrated from v2.1.0; original retained");
+  else if (result == WifiMigration::SAVE_FAILED || result == WifiMigration::SYNC_FAILED)
+    ESP_LOGW(TAG, "Saved Wi-Fi migration could not be confirmed; original retained");
+#endif
+}
+void MijiaBridge::publish_connection_(bool connected) {
+  if (connected_ == connected) return;
+  connected_ = connected;
+  if (connected_sensor_) connected_sensor_->publish_state(connected);
+}
+void MijiaBridge::publish_status_(const char *status) {
+  if (status_sensor_ && status_sensor_->state != status) status_sensor_->publish_state(status);
+}
+void MijiaBridge::handle_reply_(const Reply &reply, uint32_t now) {
+  ++valid_frames_;
+  ESP_LOGI(TAG, "12G valid frame: size=%u first_read_after=%ums power_or_function=0x%02X",
+           unsigned(reply.size), unsigned(reply.first_at - sent_at_), reply.data[1]);
+  if (reply.network()) {
+    if (reply.data[3] < 1 || reply.data[3] > 7) return;
+    network_state_ = reply.data[3];
+    static const char *const labels[]{"未知", "配網逾時", "待配網", "配網中", "已聯網", "網路異常", "斷網重連", "升級中"};
+    publish_status_(labels[network_state_]);
+  } else if (reply.settings()) {
+    Control control;
+    if (!decode_control(reply, false, control)) {
+      ++rejected_controls_;
+      ESP_LOGW(TAG, "Rejected unsupported AC settings"); return;
+    }
+    if (!control.empty() && climate_) {
+      ESP_LOGI(TAG, "12G decoded request: power=%d mode=%d target=%.1f fan=%d",
+               control.power, control.mode, control.target, control.fan);
+      if (!climate_->request_external_control(control.power, control.mode, control.target, control.fan)) {
+        ++rejected_controls_;
+        ESP_LOGD(TAG, "Control ignored: finish IR pairing/learning or restore IR communication first");
+      } else {
+        ++accepted_controls_;
+      }
+    }
+    if (control.ignored_direction) {
+      ESP_LOGD(TAG, "Vane angle inactive: no verified appliance angle mapping");
+    }
+    if (!network_state_) publish_status_("模組在線（未回報配網狀態）");
+  } else if (reply.extended()) {
+    // No supported mapping for these v0.8 extension fields in this IR controller.
+    // Do not repurpose service IDs or change unsupported appliance features.
+    for (size_t i = 3; i < 7; ++i) if (reply.data[i] != 0 && reply.data[i] != 1 && reply.data[i] != UNCHANGED) return;
+    ESP_LOGD(TAG, "Extension settings inactive: no verified appliance mapping");
+    if (!network_state_) publish_status_("模組在線（未回報配網狀態）");
+  } else return;
+  seen_reply_ = true; last_reply_ = now; publish_connection_(true);
+}
+void MijiaBridge::close_window_() {
+  waiting_ = false;
+  response_seen_ = false;
+  parser_.reset();
+  if (climate_) climate_->end_external_uart_window();
+}
+void MijiaBridge::accept_reply_(const Reply &reply, uint32_t now) {
+  response_seen_ = true;
+  handle_reply_(reply, now);
+}
+void MijiaBridge::receive_(uint32_t now) {
+  uint8_t byte;
+  uint8_t raw[64]{};
+  size_t raw_size = 0, received = 0;
+  const bool initial_window = waiting_;
+  const uint32_t initial_elapsed = uint32_t(now - sent_at_);
+  size_t budget = 128;
+  while (available() && budget-- && read_byte(&byte)) {
+    ++rx_bytes_; ++received;
+    if (raw_size < sizeof(raw)) raw[raw_size++] = byte;
+    if (!waiting_) { ++outside_bytes_; continue; }
+    const uint32_t elapsed = uint32_t(now - sent_at_);
+    if (elapsed > RESPONSE_WINDOW_MS) {
+      ++late_bytes_;
+      close_window_(); continue;
+    }
+    reply_started_ = true;
+    last_rx_read_ = now;
+    Reply reply;
+    if (parser_.feed(byte, reply, now)) {
+      accept_reply_(reply, now);
+    }
+  }
+  if (waiting_ && uint32_t(now - last_rx_read_) >= FRAME_QUIET_MS) {
+    Reply legacy;
+    if (parser_.finish_legacy(legacy)) accept_reply_(legacy, now);
+    // Accept complete back-to-back replies in this burst (e.g. ACK + control).
+    // No IR retry, and no accepting stale data from a previous poll.
+    if (response_seen_ && parser_.buffered() == 0) close_window_();
+  }
+  if (received) {
+    char hex[193]{};
+    for (size_t i=0; i<raw_size; ++i) std::snprintf(hex+i*3, sizeof(hex)-i*3, "%02X ", raw[i]);
+    ESP_LOGI(TAG, "12G UART RX: read_after=%ums window=%u bytes=%u raw=%s%s",
+             unsigned(initial_elapsed), unsigned(initial_window), unsigned(received), hex,
+             received>raw_size ? "..." : "");
+  }
+}
+void MijiaBridge::poll_(uint32_t now) {
+  uint8_t stale; size_t budget = 256;
+  while (available() && budget-- && read_byte(&stale)) {}
+  if (available()) { next_poll_ = now + 20; return; }
+  if (!climate_ || !climate_->begin_external_uart_window()) { next_poll_ = now + 20; return; }
+  bc7215a::Settings settings;
+  Snapshot snapshot;
+  snapshot.known = climate_->read_external_state(settings);
+  if (snapshot.known) {
+    snapshot.power = settings.power; snapshot.temperature = settings.temperature;
+    snapshot.mode = settings.mode; snapshot.fan = settings.fan;
+  }
+  snapshot.ambient = climate_->current_temperature;
+  auto frame = status_frame(snapshot);
+  parser_.reset();
+  write_array(frame.data(), frame.size());
+  if (flush() != uart::UARTFlushResult::UART_FLUSH_RESULT_SUCCESS) {
+    close_window_(); next_poll_ = millis() + poll_interval_;
+    ESP_LOGW(TAG, "UART transmit did not complete; response window not opened");
+    return;
+  }
+  sent_at_ = millis(); waiting_ = true; reply_started_ = false;
+  last_rx_read_ = sent_at_; response_seen_ = false;
+  last_tx_ = frame;
+  ++tx_polls_;
+  next_poll_ = sent_at_ + poll_interval_;
+}
+void MijiaBridge::loop() {
+  const uint32_t now = millis();
+  receive_(now);
+  if (waiting_ && uint32_t(now - sent_at_) > RESPONSE_WINDOW_MS) {
+    ++timeouts_;
+    close_window_();
+  }
+  // Silence is normal when connected and no settings changed. Presence is a
+  // last-seen diagnostic, not the appliance's availability or network status.
+  if (seen_reply_ && connected_ && uint32_t(now - last_reply_) > 30000)
+    publish_connection_(false);
+  if (pairing_requested_) {
+    pairing_requested_ = false; close_window_();
+    const auto command = pairing_frame();
+    write_array(command.data(), command.size());
+    if (flush() != uart::UARTFlushResult::UART_FLUSH_RESULT_SUCCESS) {
+      publish_status_("配網指令傳送失敗"); next_poll_ = millis() + poll_interval_;
+      return;
+    }
+    network_state_ = 0; publish_status_("已送出配網請求"); next_poll_ = millis() + 100;
+    return;
+  }
+  if (!waiting_ && int32_t(now - next_poll_) >= 0) poll_(now);
+  log_diagnostics_(now);
+}
+void MijiaBridge::log_diagnostics_(uint32_t now) {
+  if (uint32_t(now-diagnostics_since_) < 5000) return;
+  diagnostics_since_ = now;
+  char value[230];
+  std::snprintf(value, sizeof(value), "TX=%lu RX=%lu frames=%lu accept=%lu reject=%lu outside=%lu late=%lu timeout=%lu",
+                (unsigned long)tx_polls_, (unsigned long)rx_bytes_, (unsigned long)valid_frames_,
+                (unsigned long)accepted_controls_, (unsigned long)rejected_controls_,
+                (unsigned long)outside_bytes_, (unsigned long)late_bytes_, (unsigned long)timeouts_);
+  if (diagnostic_sensor_ && diagnostic_sensor_->state != value) diagnostic_sensor_->publish_state(value);
+  ESP_LOGI(TAG, "12G DIAG %s", value);
+  if (tx_polls_) {
+    char hex[31]{};
+    for (size_t i=0; i<last_tx_.size(); ++i) std::snprintf(hex+i*3, sizeof(hex)-i*3, "%02X ", last_tx_[i]);
+    ESP_LOGI(TAG, "12G last UART TX: %s", hex);
+  }
+}
+void MijiaBridge::dump_config() {
+  ESP_LOGCONFIG(TAG, "Mijia AC v0.8: address=1, poll=%ums, 115200 8N1", unsigned(poll_interval_));
+  ESP_LOGCONFIG(TAG, "State: last IR setting; not physical AC execution confirmation");
+}
+} // namespace esphome::mijia_bc7215

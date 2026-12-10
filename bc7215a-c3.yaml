@@ -1,11 +1,12 @@
 substitutions:
   device_name: bc7215a-c3
   friendly_name: 空調遙控器
-  # 預設從開發板的原生 USB 插孔讀取日誌。
-  # 改接 USB 轉串口端時可設為 UART0。
+  # 兩組硬體 UART 都已使用；日誌固定使用原生 USB，不可改為 UART0。
   logger_uart: USB_SERIAL_JTAG
   # 依使用者照片比對 YD-ESP32-C3-COREBOARD 原理圖；不同批次請核對。
   rgb_pin: GPIO8
+  mijia_tx_pin: GPIO6
+  mijia_rx_pin: GPIO7
 
 esphome:
   name: ${device_name}
@@ -59,7 +60,7 @@ external_components:
   - source:
       type: local
       path: components
-    components: [bc7215a, bc7215a_web]
+    components: [bc7215a, bc7215a_web, mijia_bc7215]
   - source:
       type: local
       path: components
@@ -72,6 +73,23 @@ logger:
 
 api:
   reboot_timeout: 0s
+  actions:
+    - action: learn_ac_setting
+      variables:
+        mode: int
+        temperature: int
+        fan: int
+        power: bool
+      then:
+        - lambda: id(ac_controller).start_learning(mode, temperature, fan, power);
+    - action: cancel_ac_learning
+      then:
+        - lambda: id(ac_controller).cancel_learning();
+    - action: select_ac_code_source
+      variables:
+        source: int
+      then:
+        - lambda: if (source >= 0) id(ac_controller).select_code_source(source);
 
 network:
   enable_ipv6: true
@@ -117,6 +135,7 @@ wifi:
 captive_portal:
 
 bc7215a_web:
+  climate_id: ac_controller
 
 web_server:
   include_internal: true  # 三個維護按鈕僅供 Web 使用，不發布到 HA。
@@ -137,15 +156,39 @@ i2c:
   scan: true
 
 uart:
-  id: ir_uart
-  rx_pin: GPIO2  # 接 BC7215A TX
-  tx_pin: GPIO3  # 接 BC7215A RX
-  baud_rate: 19200
-  data_bits: 8
-  parity: NONE
-  stop_bits: 2
-  rx_buffer_size: 4096
-  flush_timeout: 100ms
+  - id: ir_uart
+    rx_pin: GPIO2  # 接 BC7215A TX
+    tx_pin: GPIO3  # 接 BC7215A RX
+    baud_rate: 19200
+    data_bits: 8
+    parity: NONE
+    stop_bits: 2
+    rx_buffer_size: 4096
+    flush_timeout: 100ms
+  - id: mijia_uart
+    tx_pin: ${mijia_tx_pin}  # 接 12G 產品通訊 RX
+    rx_pin: ${mijia_rx_pin}  # 接 12G 產品通訊 TX
+    baud_rate: 115200
+    data_bits: 8
+    parity: NONE
+    stop_bits: 1
+    rx_buffer_size: 256
+    flush_timeout: 5ms
+
+mijia_bc7215:
+  id: mijia_controller
+  uart_id: mijia_uart
+  climate_id: ac_controller
+  poll_interval: 1s
+  status:
+    name: 米家模組狀態_MijiaStatus
+    entity_category: diagnostic
+  diagnostic:
+    name: 米家串口診斷_MijiaDiagnostic
+    entity_category: diagnostic
+  recent_response:
+    name: 米家模組最近有回覆_MijiaRecentResponse
+    entity_category: diagnostic
 
 climate:
   - platform: bc7215a
@@ -184,6 +227,8 @@ climate:
       name: 配對資料識別碼_PairingID
     library_version:
       name: 碼庫版本_LibraryVersion
+    learned_info:
+      name: 學碼庫資訊_LearnedInfo
     paired:
       name: 已配對_Paired
     state_known:
@@ -222,6 +267,27 @@ interval:
           call.perform();
 
 button:
+  - platform: template
+    name: 米家模組開始配網_MijiaPair
+    entity_category: config
+    icon: mdi:bluetooth-connect
+    on_press:
+      - lambda: id(mijia_controller).start_pairing();
+  - platform: template
+    name: 取消學碼_CancelLearning
+    entity_category: config
+    on_press:
+      - lambda: id(ac_controller).cancel_learning();
+  - platform: template
+    name: 使用本機學碼庫_UseLearnedCodes
+    entity_category: config
+    on_press:
+      - lambda: id(ac_controller).select_code_source(1);
+  - platform: template
+    name: 使用原有碼庫_UseBuiltinCodes
+    entity_category: config
+    on_press:
+      - lambda: id(ac_controller).select_code_source(0);
   - platform: template
     name: 清除Matter家庭配對_ClearMatterFabrics
     entity_category: config

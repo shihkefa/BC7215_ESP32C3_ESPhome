@@ -13,7 +13,7 @@ b=a.build_dir.resolve();b.mkdir(parents=True,exist_ok=True)
 header=(c/'bc7215a_climate.h').read_text(encoding='utf-8')
 header=re.sub(r'#include "esphome/[^\"]+"','#include "host_framework.h"',header).replace(' protected:',' public:')
 (b/'bc7215a_climate.h').write_text(header,encoding='utf-8')
-for n in ['bc7215a_climate.cpp']:
+for n in ['bc7215a_climate.cpp','bc7215a_learning.cpp']:
     (b/n).write_text((c/n).read_text(encoding='utf-8').replace('#include "esphome/core/log.h"','#include "host_framework.h"'),encoding='utf-8')
 shutil.copyfile(root/'tests/host_framework.h',b/'host_framework.h')
 shutil.copyfile(root/'tests/vendor_core_test.cpp',b/'vendor_core_test.cpp')
@@ -27,7 +27,7 @@ else:
     cc=[a.cxx,'-x','c']
 subprocess.run([*cc,'-std=c99','-c',str(c/'bc7215_ac_lib.c'),'-o',str(obj)],check=True)
 subprocess.run([a.cxx,*a.cxx_arg,'-std=c++17','-I'+str(b),'-I'+str(c),
-               str(b/'bc7215a_climate.cpp'),
+               str(b/'bc7215a_climate.cpp'),str(b/'bc7215a_learning.cpp'),
                str(c/'bc7215.cpp'),str(c/'bc7215ac.cpp'),str(obj),
                str(b/'vendor_core_test.cpp'),'-o',str(exe)],check=True)
 subprocess.run([str(exe)],check=True)
