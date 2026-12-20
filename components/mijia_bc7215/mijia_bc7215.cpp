@@ -50,6 +50,7 @@ void MijiaBridge::handle_reply_(const Reply &reply, uint32_t now) {
   if (reply.network()) {
     if (reply.data[3] < 1 || reply.data[3] > 7) return;
     network_state_ = reply.data[3];
+    if (network_state_ >= 4) protected_network_ = true;
     static const char *const labels[]{"未知", "配網逾時", "待配網", "配網中", "已聯網", "網路異常", "斷網重連", "升級中"};
     publish_status_(labels[network_state_]);
   } else if (reply.settings()) {
@@ -59,6 +60,7 @@ void MijiaBridge::handle_reply_(const Reply &reply, uint32_t now) {
       ESP_LOGW(TAG, "Rejected unsupported AC settings"); return;
     }
     if (!control.empty() && climate_) {
+      protected_network_ = true;
       ESP_LOGI(TAG, "12G decoded request: power=%d mode=%d target=%.1f fan=%d",
                control.power, control.mode, control.target, control.fan);
       if (!climate_->request_external_control(control.power, control.mode, control.target, control.fan)) {
@@ -73,6 +75,7 @@ void MijiaBridge::handle_reply_(const Reply &reply, uint32_t now) {
     }
     if (!network_state_) publish_status_("模組在線（未回報配網狀態）");
   } else if (reply.extended()) {
+    protected_network_ = true;
     // No supported mapping for these v0.8 extension fields in this IR controller.
     // Do not repurpose service IDs or change unsupported appliance features.
     for (size_t i = 3; i < 7; ++i) if (reply.data[i] != 0 && reply.data[i] != 1 && reply.data[i] != UNCHANGED) return;
@@ -88,8 +91,34 @@ void MijiaBridge::close_window_() {
   if (climate_) climate_->end_external_uart_window();
 }
 void MijiaBridge::accept_reply_(const Reply &reply, uint32_t now) {
+  // A framed but undefined status must never reuse the last timeout.
+  if (reply.network() && (reply.data[3] < 1 || reply.data[3] > 7)) {
+    timeout_polls_ = waiting_polls_ = 0;
+    return;
+  }
   response_seen_ = true;
   handle_reply_(reply, now);
+}
+void MijiaBridge::check_pairing_reply_(uint32_t now) {
+  // Exactly one valid five-byte status reply. No bytes, malformed frames,
+  // mixed bursts, ordinary controls and the UART deadline are never evidence.
+  if (!response_seen_ || rx_bytes_ - rx_start_ != 5 || parser_.buffered() ||
+      uint32_t(now - sent_at_) > RESPONSE_WINDOW_MS || network_state_ < 1 || network_state_ > 2) {
+    timeout_polls_ = waiting_polls_ = 0;
+    return;
+  }
+  if (uint32_t(now - last_status_poll_) > poll_interval_ + 500)
+    timeout_polls_ = waiting_polls_ = 0;
+  last_status_poll_ = now;
+  if (network_state_ == 2) {
+    timeout_polls_ = 0;
+    // The module itself already opened a new, unprovisioned window.
+    if (waiting_polls_ < 3) ++waiting_polls_;
+    if (waiting_polls_ == 3) protected_network_ = false;
+    return;
+  }
+  waiting_polls_ = 0;
+  if (!protected_network_ && timeout_polls_ < 3) ++timeout_polls_;
 }
 void MijiaBridge::receive_(uint32_t now) {
   uint8_t byte;
@@ -101,10 +130,11 @@ void MijiaBridge::receive_(uint32_t now) {
   while (available() && budget-- && read_byte(&byte)) {
     ++rx_bytes_; ++received;
     if (raw_size < sizeof(raw)) raw[raw_size++] = byte;
-    if (!waiting_) { ++outside_bytes_; continue; }
+    if (!waiting_) { ++outside_bytes_; timeout_polls_ = waiting_polls_ = 0; continue; }
     const uint32_t elapsed = uint32_t(now - sent_at_);
     if (elapsed > RESPONSE_WINDOW_MS) {
       ++late_bytes_;
+      timeout_polls_ = waiting_polls_ = 0;
       close_window_(); continue;
     }
     reply_started_ = true;
@@ -119,7 +149,10 @@ void MijiaBridge::receive_(uint32_t now) {
     if (parser_.finish_legacy(legacy)) accept_reply_(legacy, now);
     // Accept complete back-to-back replies in this burst (e.g. ACK + control).
     // No IR retry, and no accepting stale data from a previous poll.
-    if (response_seen_ && parser_.buffered() == 0) close_window_();
+    if (response_seen_ && parser_.buffered() == 0) {
+      check_pairing_reply_(now);
+      close_window_();
+    }
   }
   if (received) {
     char hex[193]{};
@@ -131,12 +164,16 @@ void MijiaBridge::receive_(uint32_t now) {
 }
 void MijiaBridge::poll_(uint32_t now) {
   uint8_t stale; size_t budget = 256;
-  while (available() && budget-- && read_byte(&stale)) {}
+  while (available() && budget-- && read_byte(&stale)) { timeout_polls_ = waiting_polls_ = 0; }
   if (available()) { next_poll_ = now + 20; return; }
   if (!climate_ || !climate_->begin_external_uart_window()) { next_poll_ = now + 20; return; }
   bc7215a::Settings settings;
   Snapshot snapshot;
   snapshot.known = climate_->read_external_state(settings);
+  if (!snapshot.known && settings.temperature >= 16 && settings.temperature <= 30) {
+    snapshot.temperature = settings.temperature;
+    snapshot.setpoint_only = true;
+  }
   if (snapshot.known) {
     snapshot.power = settings.power; snapshot.temperature = settings.temperature;
     snapshot.mode = settings.mode; snapshot.fan = settings.fan;
@@ -146,10 +183,13 @@ void MijiaBridge::poll_(uint32_t now) {
   parser_.reset();
   write_array(frame.data(), frame.size());
   if (flush() != uart::UARTFlushResult::UART_FLUSH_RESULT_SUCCESS) {
+    timeout_polls_ = waiting_polls_ = 0;
     close_window_(); next_poll_ = millis() + poll_interval_;
     ESP_LOGW(TAG, "UART transmit did not complete; response window not opened");
     return;
   }
+  rx_start_ = rx_bytes_;
+  if (timeout_polls_ == 3) timeout_polls_ = 2; // Gate only on this poll's fresh reply.
   sent_at_ = millis(); waiting_ = true; reply_started_ = false;
   last_rx_read_ = sent_at_; response_seen_ = false;
   last_tx_ = frame;
@@ -161,13 +201,24 @@ void MijiaBridge::loop() {
   receive_(now);
   if (waiting_ && uint32_t(now - sent_at_) > RESPONSE_WINDOW_MS) {
     ++timeouts_;
+    timeout_polls_ = waiting_polls_ = 0;
     close_window_();
   }
   // Silence is normal when connected and no settings changed. Presence is a
   // last-seen diagnostic, not the appliance's availability or network status.
   if (seen_reply_ && connected_ && uint32_t(now - last_reply_) > 30000)
     publish_connection_(false);
-  if (pairing_requested_) {
+  if (pairing_cooldown_ && uint32_t(now - last_pair_attempt_) >= PAIR_RETRY_MS)
+    pairing_cooldown_ = false;
+  // Wait for the complete reply window before acting on a status. Late
+  // traffic cancels the decision. Do not act on a stale status after a stall.
+  const bool automatic = !pairing_requested_ && !pairing_cooldown_ && !protected_network_ &&
+      !waiting_ && !available() && network_state_ == 1 && timeout_polls_ == 3 &&
+      uint32_t(now - sent_at_) > RESPONSE_WINDOW_MS && uint32_t(now - last_status_poll_) < 500;
+  if (pairing_requested_ || automatic) {
+    timeout_polls_ = waiting_polls_ = 0;
+    pairing_cooldown_ = true;
+    last_pair_attempt_ = now;
     pairing_requested_ = false; close_window_();
     const auto command = pairing_frame();
     write_array(command.data(), command.size());
@@ -175,7 +226,10 @@ void MijiaBridge::loop() {
       publish_status_("配網指令傳送失敗"); next_poll_ = millis() + poll_interval_;
       return;
     }
-    network_state_ = 0; publish_status_("已送出配網請求"); next_poll_ = millis() + 100;
+    if (automatic) ++auto_pair_count_;
+    network_state_ = 0;
+    publish_status_(automatic ? "配網逾時，已自動重新送出配網請求" : "已送出配網請求");
+    next_poll_ = millis() + 100;
     return;
   }
   if (!waiting_ && int32_t(now - next_poll_) >= 0) poll_(now);
@@ -185,10 +239,11 @@ void MijiaBridge::log_diagnostics_(uint32_t now) {
   if (uint32_t(now-diagnostics_since_) < 5000) return;
   diagnostics_since_ = now;
   char value[230];
-  std::snprintf(value, sizeof(value), "TX=%lu RX=%lu frames=%lu accept=%lu reject=%lu outside=%lu late=%lu timeout=%lu",
+  std::snprintf(value, sizeof(value), "TX=%lu RX=%lu frames=%lu accept=%lu reject=%lu outside=%lu late=%lu timeout=%lu auto_pair=%lu",
                 (unsigned long)tx_polls_, (unsigned long)rx_bytes_, (unsigned long)valid_frames_,
                 (unsigned long)accepted_controls_, (unsigned long)rejected_controls_,
-                (unsigned long)outside_bytes_, (unsigned long)late_bytes_, (unsigned long)timeouts_);
+                (unsigned long)outside_bytes_, (unsigned long)late_bytes_, (unsigned long)timeouts_,
+                (unsigned long)auto_pair_count_);
   if (diagnostic_sensor_ && diagnostic_sensor_->state != value) diagnostic_sensor_->publish_state(value);
   ESP_LOGI(TAG, "12G DIAG %s", value);
   if (tx_polls_) {

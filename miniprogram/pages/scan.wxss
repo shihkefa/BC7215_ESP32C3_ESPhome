@@ -1,0 +1,1 @@
+page{background:#eff5f2;color:#13393c}.box{padding:50rpx}.title{font-size:46rpx;font-weight:600}.sub,.hint{font-size:27rpx;color:#486360;margin:32rpx 0;line-height:1.65}button{width:100%!important;margin:16rpx auto;background:#00685f;color:white;font-size:32rpx}

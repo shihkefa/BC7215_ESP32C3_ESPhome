@@ -20,7 +20,80 @@ struct BridgeFixture : Fixture {
     if(settle){test_time+=6;bridge.loop();}
   }
 };
+static void network_poll(BridgeFixture &x,uint8_t state) {
+  x.poll();x.reply(packet({1,0xaa,1,state}));
+  test_time+=151;x.bridge.loop();
+}
+static void check_auto_pairing() {
+  const auto pair=pairing_frame();
+  {BridgeFixture x;
+   for(unsigned i=0;i<2;i++)network_poll(x,1);
+   assert(x.bridge.auto_pair_count_==0);
+   network_poll(x,1);
+   assert(x.bridge.auto_pair_count_==1&&x.mbus.tx.size()==38);
+   assert(std::equal(pair.begin(),pair.end(),x.mbus.tx.end()-8)&&ir_count==0);
+   for(int i=0;i<25;i++)network_poll(x,1);
+   assert(x.bridge.auto_pair_count_==1);
+   for(int i=0;i<3;i++)network_poll(x,2);
+   assert(x.ms.state=="待配網");
+   test_time+=1800000;
+   for(int i=0;i<3;i++)network_poll(x,1);
+   assert(x.bridge.auto_pair_count_==2&&ir_count==0);}
+  for(uint8_t state=2;state<=7;state++){
+    BridgeFixture x;network_poll(x,1);network_poll(x,1);
+    for(int i=0;i<5;i++)network_poll(x,state);
+    assert(x.bridge.auto_pair_count_==0);
+    if(state>=4){
+      for(int i=0;i<5;i++)network_poll(x,1);
+      assert(x.bridge.auto_pair_count_==0&&x.bridge.protected_network_);
+      for(int i=0;i<3;i++)network_poll(x,2);
+      for(int i=0;i<3;i++)network_poll(x,1);
+      assert(x.bridge.auto_pair_count_==1);
+    }
+  }
+  for(int issue=0;issue<9;issue++){
+    BridgeFixture x;network_poll(x,1);network_poll(x,1);x.poll();
+    auto r=packet({1,0xaa,1,1});
+    if(issue==0)r.back()^=1;
+    if(issue==1)r=packet({1,0xaa,1,8});
+    if(issue==2)r.clear();
+    if(issue==3)r.resize(3);
+    if(issue==4)r.insert(r.begin(),0);
+    if(issue==5){auto duplicate=r;r.insert(r.end(),duplicate.begin(),duplicate.end());}
+    if(issue==6){auto joined=packet({1,0xaa,1,4});r.insert(r.end(),joined.begin(),joined.end());}
+    x.reply(r,issue==7?151:1);
+    if(issue==8)x.reply({1},10);
+    test_time+=170;x.bridge.loop();
+    network_poll(x,1);
+    assert(!x.bridge.auto_pair_count_&&ir_count==0);
+  }
+  {BridgeFixture x; x.poll();x.reply(packet({1,1,27,1,3,0xff}));
+   x.c.pending_=false;
+   for(int i=0;i<4;i++)network_poll(x,1);
+   assert(x.bridge.auto_pair_count_==0);}
+  {BridgeFixture x; x.bridge.start_pairing();x.bridge.loop();
+   for(int i=0;i<4;i++)network_poll(x,1);
+   assert(x.bridge.auto_pair_count_==0);}
+  {BridgeFixture x;test_time=0xfffff000U;x.bridge.next_poll_=test_time;
+   for(int i=0;i<3;i++)network_poll(x,1);
+   for(int i=0;i<4;i++)network_poll(x,1);
+   assert(x.bridge.auto_pair_count_==1);
+   test_time+=60000;for(int i=0;i<3;i++)network_poll(x,1);
+   assert(x.bridge.auto_pair_count_==2&&ir_count==0);}
+  {BridgeFixture x;network_poll(x,1);network_poll(x,1);x.poll();x.reply(packet({1,0xaa,1,1}));
+   x.mbus.flush_result=uart::UARTFlushResult::FAIL;
+   test_time+=151;x.bridge.loop();
+   assert(!x.bridge.auto_pair_count_&&x.bridge.pairing_cooldown_&&x.ms.state=="配網指令傳送失敗");}
+  std::cout<<"PASS renewal, cooldown, joined/abnormal guards, invalid/mixed/silent frames, manual, rollover, failed TX, no IR\n";
+}
 int main() {
+  check_auto_pairing();
+  {BridgeFixture x;x.c.known_=false;x.c.current_.temperature=26;x.poll();
+   const auto &tx=x.mbus.tx;
+   assert(tx.size()==10&&tx[1]==0xff&&tx[2]==26&&tx[3]==0xff&&tx[4]==0xff);
+   assert(!x.c.known_&&!x.c.pending_&&ir_count==0);}
+  {BridgeFixture x;x.c.paired_ok_=false;x.c.known_=false;x.poll();
+   assert(x.mbus.tx[2]==0xff&&ir_count==0);}
   {struct SettingsRecord { char ssid[33]{}; char password[65]{}; };
    struct Record {
      SettingsRecord value{};bool exists=false,can_save=true;unsigned saves=0;

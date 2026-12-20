@@ -9,6 +9,7 @@ const requests=[], clients=[];
 const entity=(domain,name,state,extra={})=>({id:domain+'/'+name,domain,name,state,...extra});
 // Generated test values. No physical device or network is used by this fixture.
 const fixtures=[
+ entity('switch','微信藍牙控制_WeChatBLE','OFF',{value:false}),
  entity('climate','空調_AC','25',{mode:'COOL',target_temperature:'25',current_temperature:'26.4',current_humidity:'58',fan_mode:'AUTO'}),
  entity('sensor','室內溫度_Temperature','26.4 °C',{value:26.4}),entity('sensor','室內濕度_Humidity','58 %',{value:58}),
  entity('binary_sensor','已配對_Paired','ON',{value:true}),entity('binary_sensor','本次已同步_StateKnown','ON',{value:true}),
@@ -113,9 +114,25 @@ const server=http.createServer((req,res)=>{
  await page.waitForFunction(()=>document.querySelector('#mijia-status').textContent==='已聯網');
  assert.equal(await page.locator('#mijia-response').textContent(),'有');
  assert((await page.locator('#mijia-diagnostic').textContent()).includes('RX=7'));
- emit(entity('text_sensor','米家串口診斷_MijiaDiagnostic','TX=8 RX=0 frames=0 accept=0 reject=0 outside=0 late=0 timeout=8'));
- await page.waitForFunction(()=>document.querySelector('#mijia-diagnostic').textContent.includes('TX=8 RX=0'));
+ emit(entity('text_sensor','米家串口診斷_MijiaDiagnostic','TX=8 RX=0 frames=0 accept=0 reject=0 outside=0 late=0 timeout=8 auto_pair=2'));
+ await page.waitForFunction(()=>document.querySelector('#mijia-diagnostic').textContent.includes('auto_pair=2'));
 
+ emit(entity('switch','微信藍牙控制_WeChatBLE','OFF',{value:false}));
+ await page.waitForSelector('#wc-open:enabled');
+ let wcCount=requests.length;
+ page.once('dialog',d=>d.dismiss());await page.locator('#wc-open').click();
+ assert.equal(requests.length,wcCount);
+ page.once('dialog',d=>d.accept());await page.locator('#wc-open').click();
+ await page.waitForTimeout(300);
+ assert.equal(decodeURIComponent(requests.at(-1).url),'/switch/微信藍牙控制_WeChatBLE/turn_on');
+ emit(entity('switch','微信藍牙控制_WeChatBLE','ON',{value:true}));
+ await page.waitForSelector('#wc-close:enabled');
+ await page.locator('#wc-close').click();
+ await page.waitForTimeout(300);
+ assert.equal(decodeURIComponent(requests.at(-1).url),'/switch/微信藍牙控制_WeChatBLE/turn_off');
+ requests.splice(wcCount);
+ console.log('PASS WeChat gate: confirm, cancel, enable, disable');
+ await page.waitForFunction(()=>document.querySelector('#mijia').textContent.includes('自動重開配網'));
  let mijiaRequests=requests.length;
  page.once('dialog',d=>d.dismiss());await page.locator('[data-button="MijiaPair"]').click();
  assert.equal(requests.length,mijiaRequests);
@@ -126,7 +143,7 @@ const server=http.createServer((req,res)=>{
  await page.waitForFunction(()=>document.querySelector('#mijia-response').textContent.includes('不代表米家離線'));
  assert.equal(await page.locator('#mijia-status').textContent(),'已聯網');
  await page.locator('#mijia').screenshot({path:path.join(output,'mijia-card.png')});
- console.log('PASS Mijia web: network vs recent UART response, confirmed pairing request, no auto-pair');
+ console.log('PASS Mijia web: network vs recent UART response, confirmed pairing request, no unsolicited browser request');
  requests.splice(0);
 
  assert.equal(await page.locator('#local-address').getAttribute('href'),'http://bc7215a-c3-000002.local/');

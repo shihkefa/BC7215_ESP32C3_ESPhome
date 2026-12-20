@@ -221,8 +221,7 @@ void BC7215AClimate::retry_communication() {
 void BC7215AClimate::arm_rx_watch_() {
   rx_monitor_ = true;
   rx_monitor_since_ = millis();
-  // Keep protection armed after interference, including after a valid frame.
-  // Repeated noise must not postpone the timer.
+  // Only one incident at a time. Further noise must not postpone the timer.
   if (rx_watch_) return;
   rx_watch_ = true;
   rx_recovery_attempts_ = 0;
@@ -255,7 +254,7 @@ void BC7215AClimate::start_rx_recovery_() {
   rx_recovery_stage_ = 1;
   rx_recovery_since_ = millis();
   if (rx_recovery_attempts_ < 255) rx_recovery_attempts_++;
-  ESP_LOGD(TAG, "RX recovery start: attempt=%u, automatic guard retained, abort=7A, drained=%u; no IR sent",
+  ESP_LOGD(TAG, "RX recovery start: attempt=%u, abort=7A, drained=%u; no IR sent",
            rx_recovery_attempts_, drained);
   if (rx_recovery_attempts_ == 1)
     status_message_("接收異常，背景恢復中；保留最後有效狀態");
@@ -275,15 +274,18 @@ bool BC7215AClimate::service_rx_recovery_() {
   const bool ack = driver_->cmdCompleted();
   if (!ack && millis() - rx_recovery_since_ < 500) return true;
   if (ack) ESP_LOGD(TAG, "RX recovery UART ACK=7A; waking receiver (IR recovery unverified)");
-  else ESP_LOGW(TAG, "RX recovery UART ACK timeout; waking receiver, automatic guard retained");
+  else ESP_LOGW(TAG, "RX recovery UART ACK timeout; waking receiver, checking retry budget");
   driver_->resetReceiveState();
   ac_->startCapture(); // MOD high wakes the module, then restores composite mode.
   rx_recovery_stage_ = 0;
   rx_watch_since_ = millis();
   const uint8_t result = ack ? 1 : 2;
-  if (rx_recovery_attempts_ == 1 || rx_recovery_result_ != result)
-    status_message_(ack ? "模組已回覆；等待有效遙控訊號確認恢復" :
-                          "模組未確認回覆；已嘗試喚醒，等待有效遙控訊號");
+  // A UART ACK only confirms the module. Leave the last AC state alone.
+  // End this incident on ACK or after two retries, even if the room stays quiet.
+  rx_watch_ = !ack && rx_recovery_attempts_ < 3;
+  if (ack) status_message_("紅外接收已重新啟動；空調狀態沿用上次記錄");
+  else if (!rx_watch_) status_message_("模組三次未確認回覆；已停止重試，請檢查通訊");
+  else if (rx_recovery_attempts_ == 1) status_message_("模組未確認回覆；背景重試中");
   rx_recovery_result_ = result;
   return true;
 }
@@ -621,7 +623,7 @@ void BC7215AClimate::received_() {
              ac_->sampleStatus[i], unsigned(ac_->sampleData[i].bitLen),
              ac_->sampleFormat[i].signature.inByte);
   if (ac_->parse(t,m,f,p)) {
-    if (rx_watch_) ESP_LOGI(TAG, "RX verified: valid remote frame; automatic recovery guard retained");
+    rx_watch_ = false; // A valid remote frame cancels any delayed restart.
     if (rx_monitor_) rx_monitor_since_ = millis(); // Continue diagnostics after a valid frame.
     if (rx_parse_failure_streak_)
       ESP_LOGI(TAG, "RX parse resumed after %lu failed frames", (unsigned long) rx_parse_failure_streak_);
@@ -719,8 +721,16 @@ void BC7215AClimate::control(const climate::ClimateCall &call) {
 
 bool BC7215AClimate::read_external_state(Settings &out) const {
   std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
-  if (!paired_ok_ || !known_ || phase_ == FAULT || phase_ == PROBE || phase_ == PROBE_WAKE ||
+  out.temperature = -1;
+  if (!paired_ok_ || phase_ == FAULT || phase_ == PROBE || phase_ == PROBE_WAKE ||
       phase_ == PROBE_TX_WAIT || phase_ == PAIR || phase_ == EXTRA || phase_ == LEARN) return false;
+  // The 12G reports a 0xff target as 255 C. Share only the displayed
+  // setpoint until a real IR frame or TX establishes the other fields.
+  if (!known_) {
+    if (current_.temperature >= 16 && current_.temperature <= 30)
+      out.temperature = current_.temperature;
+    return false;
+  }
   out = current_; // Last IR-derived state, never compressor telemetry.
   return true;
 }
@@ -1052,7 +1062,7 @@ void BC7215AClimate::loop() {
   service_rx_watch_();
 }
 void BC7215AClimate::dump_config() {
-  ESP_LOGCONFIG(TAG, "BC7215A ESPHome v2.1.3 Matter + learned libraries; library %s", ac_ ? ac_->getLibVer() : "?");
+  ESP_LOGCONFIG(TAG, "BC7215A ESPHome v2.2.2 BLE + Matter; library %s", ac_ ? ac_->getLibVer() : "?");
   LOG_PIN("  MOD: ", mod_); LOG_PIN("  BUSY: ", busy_);
   this->check_uart_settings(19200, 2, uart::UART_CONFIG_PARITY_NONE, 8);
 }

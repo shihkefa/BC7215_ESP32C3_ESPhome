@@ -64,22 +64,25 @@ int main() {
    x.c.matter_set_power(false);assert(x.c.pending_&&!x.c.desired_.power);
    x.c.begin_command_();x.c.finish_command_();assert(x.c.matter_system_mode()==0);
    x.c.matter_set_power(true);assert(x.c.pending_&&x.c.desired_.power&&x.c.desired_.mode==2);}
-{Fixture x;x.c.arm_rx_watch_();x.c.rx_recovery_attempts_=254;
-   for(int i=0;i<4;i++) {
-     test_time+=5000;x.c.loop();test_time+=40;x.c.loop();x.c.loop();
-   }
-   assert(x.driver.aborts==4&&x.c.rx_recovery_attempts_==255&&ir_count==0);
-   parse_ok=true;x.sample(0);assert(x.c.rx_watch_);
-   // Frequent actual UART activity defers recovery, even after a successful parse.
+{
+   Fixture x;x.c.arm_rx_watch_();
+   parse_ok=true;x.sample(0);assert(!x.c.rx_watch_);
    for(int i=0;i<30;i++){test_time+=500;x.stream.rx_count++;x.c.loop();}
-   assert(x.driver.aborts==4);
-   test_time+=1500;x.c.loop();assert(x.driver.aborts==5);
+   test_time+=60000;x.c.loop();assert(x.driver.aborts==0);
   }
 {Fixture x;x.driver.ack=false;x.c.recover_reception();
    test_time+=40;x.c.loop();test_time+=499;x.c.loop();
    assert(x.c.rx_recovery_stage_==2);
    test_time++;x.c.loop();assert(!x.c.rx_recovery_stage_&&x.c.rx_watch_&&ir_count==0);
    assert(x.status.state.find("未確認回覆")!=std::string::npos);
+   for(int i=0;i<2;++i){
+     test_time+=5000;x.c.loop();test_time+=40;x.c.loop();test_time+=500;x.c.loop();
+   }
+   test_time+=60000;x.c.loop();
+   assert(x.driver.aborts==3&&!x.c.rx_watch_&&ir_count==0);
+   assert(x.status.state.find("停止重試")!=std::string::npos);
+   x.driver.ack=true;x.c.recover_reception();test_time+=40;x.c.loop();x.c.loop();
+   assert(x.driver.aborts==4&&!x.c.rx_watch_&&ir_count==0);
   }
 {Fixture x;test_time=0xfffffff0U;
    parse_ok=false;
@@ -181,12 +184,12 @@ int main() {
    const auto first=x.status.publications;
    const auto fingerprint=pairing_fingerprint(x.c.candidate_);
    for(int i=0;i<10;i++){test_time+=5000;x.c.loop();test_time+=40;x.c.loop();x.c.loop();}
-   assert(x.status.publications==first&&x.driver.aborts==11&&ir_count==0);
+   assert(x.status.publications==first&&x.driver.aborts==1&&ir_count==0);
    assert(pairing_fingerprint(x.c.candidate_)==fingerprint);
-   x.driver.ack=false;test_time+=5000;x.c.loop();test_time+=40;x.c.loop();test_time+=500;x.c.loop();
-   assert(x.status.publications==first+1);
+   x.driver.ack=false;x.c.recover_reception();test_time+=40;x.c.loop();test_time+=500;x.c.loop();
+   assert(x.status.publications==first+2&&x.c.rx_watch_);
    x.driver.ack=true;test_time+=5000;x.c.loop();test_time+=40;x.c.loop();x.c.loop();
-   assert(x.status.publications==first+2&&ir_count==0);}
+   assert(x.status.publications==first+3&&ir_count==0&&!x.c.rx_watch_);}
   {Fixture x;const auto before=pairing_fingerprint(x.c.candidate_);
    x.c.next_match();assert(x.c.phase_==x.c.LISTEN&&x.c.paired_ok_&&ir_count==0);
    assert(pairing_fingerprint(x.c.candidate_)==before);}
@@ -256,19 +259,13 @@ int main() {
    assert(x.c.phase_==x.c.LISTEN&&pairing_fingerprint(x.c.candidate_)==fingerprint);
    test_time+=39;x.c.loop();assert(x.driver.shutdowns==0);
    test_time++;x.c.loop();assert(x.driver.shutdowns==1&&x.c.rx_recovery_stage_==2);
-   x.c.loop();assert(!x.c.rx_recovery_stage_&&x.c.rx_watch_&&x.c.known_);
-   // ACK is not proof that IR reception works. Keep the next attempt scheduled.
-   test_time+=4999;x.c.loop();assert(x.driver.aborts==1);
-   test_time++;x.c.loop();assert(x.driver.aborts==2);
-   test_time+=40;x.c.loop();x.c.loop();
-   test_time+=15000;x.c.loop();assert(x.driver.aborts==3);
-   test_time+=40;x.c.loop();x.c.loop();
-   test_time+=5000;x.c.loop();assert(x.driver.aborts==4&&ir_count==0);
-   test_time+=40;x.c.loop();x.c.loop();
-   x.sample(0,28);assert(x.c.rx_watch_&&x.c.current_.temperature==28);
-   // Regression: valid RX followed by total silence (partial=0) still recovers.
-   test_time+=4999;x.c.loop();assert(x.driver.aborts==4);
-   test_time++;x.c.loop();assert(x.driver.aborts==5);
+   x.c.loop();assert(!x.c.rx_recovery_stage_&&!x.c.rx_watch_&&x.c.known_);
+   test_time+=60000;x.c.loop();assert(x.driver.aborts==1&&ir_count==0);
+   assert(pairing_fingerprint(x.c.candidate_)==fingerprint);
+   x.sample(0,28);assert(!x.c.rx_watch_&&x.c.current_.temperature==28);
+   test_time+=60000;x.c.loop();assert(x.driver.aborts==1&&ir_count==0);
+   x.ac.sampleCount=1;x.ac.sampleStatus[0]=0xB5;x.c.received_();
+   test_time+=1500;x.c.loop();assert(x.driver.aborts==2);
   }
 {Fixture x;
    assert(x.c.traits().flags==0);
@@ -300,9 +297,10 @@ int main() {
    std::cout<<"Environment sensors: optional traits, initial/live/invalid/recovered states, fault reporting and no IR passed\\n";
   }
 {Fixture x;x.c.arm_rx_watch_();parse_ok=true;x.sample(0,27);
-   assert(x.c.rx_watch_&&x.c.rx_monitor_);
-   test_time+=1500;x.c.loop();assert(x.driver.aborts==1);
-   test_time+=40;x.c.loop();x.c.loop();
+   assert(!x.c.rx_watch_&&x.c.rx_monitor_);
+   test_time+=1500;x.c.loop();assert(x.driver.aborts==0);
+   x.c.recover_reception();x.driver.ack=false;
+   test_time+=40;x.c.loop();test_time+=500;x.c.loop();
    x.c.pending_=true;test_time+=10000;x.c.service_rx_watch_();
    assert(x.driver.aborts==1&&x.c.rx_watch_); // Queued HA command has priority.
    x.c.pending_=false;x.c.finish_command_();assert(x.c.rx_watch_);

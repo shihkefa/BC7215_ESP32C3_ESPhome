@@ -7,3 +7,4 @@ __pycache__/
 *.elf
 *.log
 !firmware/*.bin
+project.private.config.json

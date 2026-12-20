@@ -105,6 +105,7 @@ class BC7215AClimate : public Component, public climate::Climate, public uart::U
   void setup() override;
   void loop() override;
   void dump_config() override;
+  bool wechat_tick(bool enabled);
   float get_setup_priority() const override { return setup_priority::AFTER_WIFI; }
   void set_mod_pin(InternalGPIOPin *pin) { mod_ = pin; }
   void set_busy_pin(InternalGPIOPin *pin) { busy_ = pin; }
@@ -253,3 +254,4 @@ class BC7215AClimate : public Component, public climate::Climate, public uart::U
   uint32_t probe_rx_start_{0}, probe_tx_start_{0}, diagnostic_since_{0};
 };
 }  // namespace esphome::bc7215a
+

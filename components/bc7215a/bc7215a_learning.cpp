@@ -368,7 +368,7 @@ void BC7215AClimate::received_learned_() {
       }
     }
   }
-  if (found) { apply_key(current_, key); known_ = true; if (!pending_) desired_ = current_; }
+  if (found) { rx_watch_ = false; apply_key(current_, key); known_ = true; if (!pending_) desired_ = current_; }
   else known_ = false; // Unlearned frames may have changed the actual appliance.
   publish_settings_(); listen_();
   status_message_(found ? "收到碼包內的遙控訊號；已同步設定" : "收到碼包尚未收錄的訊號；保留顯示值，實際狀態未知");

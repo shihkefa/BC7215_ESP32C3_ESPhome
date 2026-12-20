@@ -1,0 +1,13 @@
+<view class="card">
+<view class="label">BC7215　/　藍牙控制</view>
+<view wx:if="{{s}}">
+<view>室溫 {{s.room}} °C　濕度 {{s.humidity}} %</view>
+<view class="temp">{{s.temp}}°C</view>
+<view class="row"><button disabled="{{lock || s.temp<=16}}" bindtap="action" data-id="-1">－</button>
+<button disabled="{{lock || s.temp>=30}}" bindtap="action" data-id="1">＋</button></view>
+<picker disabled="{{lock}}" range="{{modes}}" value="{{s.mode}}" data-id="mode" bindchange="action">模式　{{modes[s.mode]}}　›</picker>
+<picker disabled="{{lock}}" range="{{fans}}" value="{{s.fan}}" data-id="fan" bindchange="action">風速　{{fans[s.fan]}}　›</picker>
+<button class="power" disabled="{{lock}}" bindtap="action" data-id="power">{{s.known ? (s.power?'關機':'開機') : '開機並同步設定'}}</button>
+</view>
+<view class="hint">{{hint}}</view>
+</view>

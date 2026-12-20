@@ -173,10 +173,12 @@ struct Snapshot {
   bool known{false}, power{false};
   int temperature{25}, mode{1}, fan{0};
   float ambient{NAN};
+  bool setpoint_only{false};
 };
 inline std::array<uint8_t, 10> status_frame(const Snapshot &state) {
   std::array<uint8_t, 10> frame;
   frame.fill(UNCHANGED); frame[0] = 1;
+  if (state.setpoint_only) frame[2] = encode_target(float(state.temperature));
   if (state.known) {
     frame[1] = state.power ? 1 : 0;
     frame[2] = encode_target(float(state.temperature));
