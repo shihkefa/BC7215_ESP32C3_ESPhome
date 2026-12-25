@@ -1,0 +1,5 @@
+(fp_lib_table (version 7)
+(lib (name "Gen2")(type "KiCad")(uri "${KIPRJMOD}/Gen2.pretty")(options "")(descr ""))
+(lib (name "PCM_Espressif")(type "KiCad")(uri "${KIPRJMOD}/PCM_Espressif.pretty")(options "")(descr ""))
+(lib (name "user")(type "KiCad")(uri "${KIPRJMOD}/user.pretty")(options "")(descr ""))
+)

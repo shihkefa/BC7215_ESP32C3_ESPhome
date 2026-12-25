@@ -6,6 +6,8 @@
 
 [按鍵與燈號速查表 PDF](BC7215-Gen2-v2.2.7-Quick-Guide.pdf) · [韌體下載與燒錄](firmware/README.md) · [完整專案 ZIP](https://github.com/shihkefa/BC7215_ESP32C3_ESPhome/archive/refs/heads/main.zip) · [實測紀錄](驗證紀錄.md)
 
+**Gen2 電路板**　[KiCad 原始檔與裝配說明](hardware/Gen2/) · [原理圖 PDF](hardware/Gen2/schematic.pdf) · [下載 PCB 與 SMT 打樣包](https://github.com/shihkefa/BC7215_ESP32C3_ESPhome/raw/refs/heads/main/hardware/Gen2/Gen2-PCB-SMT.zip)
+
 ## 第一次使用
 
 ### 1. 接上電源，連接家中 Wi-Fi
