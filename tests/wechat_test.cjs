@@ -17,7 +17,7 @@ const dev=ble.attach(id,(s,w)=>states.push([s,w]),e=>errors.push(e))
 const emit=(data,deviceId=id)=>event({deviceId,serviceId,characteristicId:uuid(1),value:Uint8Array.from(data).buffer})
 const frame=[182,32,1,1,25,3,3,4,1,58,0,0,0,0]
 emit(frame);assert.equal(states.length,0)
-emit(Buffer.from('{"fw":"2.2.2","mac":"AA:BB:CC:DD:EE:FF","type":32,"model":"BC7215-C3","seq":0}'))
+emit(Buffer.from('{"fw":"2.2.7","mac":"AA:BB:CC:DD:EE:FF","type":32,"model":"BC7215-C3","seq":0}'))
 emit(frame,'wrong');emit([181,...frame.slice(1)]);emit(frame.slice(1));assert.equal(states.length,0)
 emit(frame);assert.equal(states[0][0].room,'26.0')
 assert(dev.send([66,26]));assert(!dev.send([66,27]))

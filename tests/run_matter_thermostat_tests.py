@@ -55,8 +55,8 @@ case_start = validator_source.rindex("case SystemMode::Id: {")
 case = braced(validator_source, case_start)
 case_body = case[case.index("{") + 1:-1]
 
-yaml = (root / "bc7215a-c3.yaml").read_text(encoding="utf-8")
-boot = yaml[yaml.index("  on_boot:"):yaml.index("  on_shutdown:")]
+yaml = (root / "bc7215-gen2.yaml").read_text(encoding="utf-8")
+boot = yaml[yaml.index("  on_boot:"):yaml.index("\nesp32:")]
 assert "path: matter_ac.thermostat.control_sequence_of_operation\n          value: 4" in boot
 assert boot.index("control_sequence_of_operation") < boot.index("path: matter_ac.thermostat.system_mode")
 

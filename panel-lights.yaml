@@ -1,0 +1,33 @@
+# PWR 白燈由板上 +5 V 直接供電。四個狀態 LED 陰極由 U13 拉低點亮。
+pca9554:
+  - id: panel_io
+    i2c_id: sensor_i2c
+    address: 0x20
+    pin_count: 8
+
+output:
+  - platform: gpio
+    id: wifi_red
+    pin: {pca9554: panel_io, number: 0, mode: OUTPUT, inverted: true}
+  - platform: gpio
+    id: wifi_green
+    pin: {pca9554: panel_io, number: 1, mode: OUTPUT, inverted: true}
+  - platform: gpio
+    id: ir_red
+    pin: {pca9554: panel_io, number: 2, mode: OUTPUT, inverted: true}
+  - platform: gpio
+    id: ir_green
+    pin: {pca9554: panel_io, number: 3, mode: OUTPUT, inverted: true}
+
+interval:
+  - interval: 100ms
+    then:
+      - lambda: |-
+          // GPIO components initialise all outputs OFF. The single writer below
+          // then owns P0-P3 together, so an IR update never clobbers a PWM edge.
+          static gen2::PanelDriver panel;
+          const auto mode = gen2::panel_mode(id(network_wifi).is_connected(), id(mijia_controller).configured());
+          const bool ir_pair = id(ac_controller).remote_pairing();
+          const bool selected = id(ac_controller).remote_selected();
+          panel.update(id(sensor_i2c), mode, ir_pair, selected);
+          id(mijia_controller).set_panel_diagnostic(panel.label(), panel.writes(), panel.errors());

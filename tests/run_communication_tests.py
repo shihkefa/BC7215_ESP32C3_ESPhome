@@ -104,6 +104,7 @@ struct BC7215AClimate {
  struct {struct {unsigned count=0;} raw;} learned_work_;
  bool restore_code_source_(){return false;}void cancel_learning(){}void send_learned_segment_(){}
  bool service_rx_recovery_(){return false;} void service_rx_watch_(){}
+ bool startup_probe_=false,startup_retry_=false;
  uint32_t since_=0,probe_rx_start_=0,probe_tx_start_=0,diagnostic_since_=0;
  std::string status;
  BC7215AClimate(){clock_us=0;pins[0]=pins[1]=false;logs.clear();}
@@ -124,6 +125,14 @@ methods = '\n'.join(extract('BC7215AClimate::'+name) for name in
                     ('fault_(', 'log_diagnostics_(', 'begin_probe_(', 'retry_communication(', 'loop('))
 tests = r'''
 int main(){
+ {BC7215AClimate c;c.startup_probe_=true;c.begin_probe_();c.advance(999);assert(c.bus.tx.empty());
+  c.advance(1);c.advance(50);c.advance(1501);assert(c.phase_==c.PROBE_WAKE);
+  c.bus.rx={0x7a};c.advance(2999);assert(c.bus.tx.size()==2);c.advance(1);c.advance(50);
+  assert((c.bus.tx==std::vector<uint8_t>{0xf7,0,0xf7,0}));c.advance(1501);assert(c.phase_==c.FAULT);
+  c.advance(6000);assert(c.bus.tx.size()==4);}
+ {BC7215AClimate c;c.startup_probe_=true;c.restore=true;c.begin_probe_();c.advance(1000);c.advance(50);
+  c.advance(1501);c.advance(3000);c.advance(50);c.bus.rx={0x7a};c.loop();assert(c.phase_==c.LISTEN&&c.paired_ok_);}
+
  {BC7215AClimate c;c.begin_probe_();assert(c.bus.tx.empty()&&pins[0]);c.advance(49);assert(c.bus.tx.empty());
   c.advance(1);assert(!pins[0]&&c.bus.tx.empty());c.advance(49);assert(c.bus.tx.empty());c.advance(1);
   assert((c.bus.tx==std::vector<uint8_t>{0xf7,0}));assert(c.stream.write_delta_us==600);}
@@ -154,7 +163,7 @@ int main(){
   assert(c.stream.rx_count==300&&has_log("omitted 44 bytes"));}
  {BC7215AClimate c;c.begin_probe_();c.advance(50);pins[0]=true;c.advance(50);
   assert(c.phase_==c.FAULT&&c.bus.tx.empty()&&pins[0]);}
- std::cout<<"PASS: 11 communication/adapter scenarios using production functions; mocked hardware\n";
+ std::cout<<"PASS: 13 communication/adapter scenarios using production functions; mocked hardware\n";
 }
 '''
 args.build_dir.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,88 @@
+"""Test the device migration function using only simulated records."""
+from pathlib import Path
+from argparse import ArgumentParser
+from subprocess import run
+a=ArgumentParser()
+a.add_argument("--build-dir",type=Path,required=True)
+a.add_argument("--cxx",default="g++")
+a.add_argument("--cxx-arg",action="append",default=[])
+opts=a.parse_args()
+base=Path(__file__).resolve().parents[1]/"components/mijia_bc7215"
+src=(base/"mijia_bc7215.cpp").read_text(encoding="utf8")
+func=src[src.index("void MijiaBridge::migrate_wifi_()"):src.index("void MijiaBridge::publish_connection_")]
+pre=r'''
+#include "wifi_migration.h"
+#include <cassert>
+#include <cstdint>
+#include <map>
+#define USE_WIFI
+#define USE_ESP32
+#define ESP_LOGI(...) ((void)0)
+#define ESP_LOGW(...) ((void)0)
+using namespace esphome::mijia_bc7215;
+constexpr uint32_t fnv1a_hash_extend(uint32_t n,const char* s) {
+ while(*s) n=(n^(*s++))*16777619U;
+ return n;
+}
+namespace wifi {
+struct SavedWifiSettings {char ssid[33];char password[65];};
+struct Sta {bool sta=true; bool has_sta(){return sta;}} sta;
+Sta* global_wifi_component=&sta;
+}
+using S=wifi::SavedWifiSettings;
+struct AppT {uint32_t key=3536732734U; uint32_t get_config_version_hash(){return key;}} App;
+std::map<uint32_t,S> values;
+struct Record {
+ uint32_t k;
+ bool load(S* s) {if(!values.count(k))return false;*s=values[k];return true;}
+ bool save(S* s);
+};
+struct Prefs {
+ int writes=0,syncs=0;
+ bool save_ok=true,sync_ok=true;
+ template<typename T> Record make_preference(uint32_t key,bool){return Record{key};}
+ bool sync() {++syncs;return sync_ok;}
+} prefs;
+Prefs* global_preferences=&prefs;
+bool Record::save(S* s){++prefs.writes;if(!prefs.save_ok)return false;values[k]=*s;return true;}
+struct MijiaBridge {void migrate_wifi_();} bridge;
+'''
+post=r'''
+int main(){
+ constexpr uint32_t prior=2079540699U, current=3536732734U, old=4292029577U;
+ const S previous={"prior","test-only"},fresh={"new","test-only"},other={"older","test-only"};
+ auto migrate=[](){bridge.migrate_wifi_();};
+ migrate(); assert(values.empty() && !prefs.writes);
+ values[old]=other;values[prior]=previous;
+ migrate();assert(prefs.writes==1 && prefs.syncs==1 && !memcmp(&values[current],&previous,sizeof(S)) && !memcmp(&values[prior],&previous,sizeof(S)));
+ values[current]=fresh;migrate();assert(prefs.writes==1 && !memcmp(&values[current],&fresh,sizeof(S)));
+ App.key=fnv1a_hash_extend(0x60d0811cU,"2026.8.2");assert(App.key!=prior && App.key!=current);migrate();assert(prefs.writes==2 && !memcmp(&values[App.key],&fresh,sizeof(S)));
+ const auto v224=App.key;
+ values[v224]=other;
+ App.key=fnv1a_hash_extend(0x5bdf38c7U,"2026.8.2");assert(App.key!=current && App.key!=v224);
+ migrate();assert(prefs.writes==3 && !memcmp(&values[App.key],&other,sizeof(S)));
+ migrate();assert(prefs.writes==3);values.erase(v224);
+ const auto v225=App.key;values[v225]=fresh;values[v224]=other;
+ App.key=fnv1a_hash_extend(0x2b98390bU,"2026.8.2");assert(App.key==3177428479U && v225==2400743811U);
+ migrate();assert(prefs.writes==4 && !memcmp(&values[App.key],&fresh,sizeof(S)));
+ migrate();assert(prefs.writes==4);values.erase(v224);values.erase(v225);
+ const auto v226=App.key; values[v226]=other;values[v225]=fresh;
+ App.key=fnv1a_hash_extend(0x8529ed9bU,"2026.8.2"); assert(App.key!=v226);
+ migrate();assert(prefs.writes==5 && !memcmp(&values[App.key],&other,sizeof(S)));
+ migrate();assert(prefs.writes==5);values.erase(v226);values.erase(v225);values.erase(App.key);
+ App.key=current;values.erase(current);prefs=Prefs();prefs.save_ok=false;migrate();
+ assert(prefs.writes==1 && !prefs.syncs && !values.count(current));
+ prefs=Prefs();prefs.sync_ok=false;migrate();assert(prefs.writes==1 && prefs.syncs==1 && !memcmp(&values[prior],&previous,sizeof(S)));
+ values.clear();prefs=Prefs();values[prior]=previous;memset(values[prior].ssid,'X',33);migrate();assert(!prefs.writes);
+ values.clear();values[old]=other;migrate();assert(!memcmp(&values[current],&other,sizeof(S)));
+}
+'''
+b=opts.build_dir.resolve()
+b.mkdir(parents=True,exist_ok=True)
+cpp=b/"wifi_upgrade.cpp"
+cpp.write_text(pre+func+post,encoding="utf8")
+exe=b/"wifi_upgrade.exe"
+run([opts.cxx,*opts.cxx_arg,"-std=c++17","-I"+str(base),str(cpp),"-o",str(exe)],check=True)
+run([str(exe)],check=True)
+print("PASS Gen2 v2.2.2 -> v2.2.3, current retained, v2.2.4 through v2.2.7 priority, absent, corrupt, legacy, save & sync failures")
+

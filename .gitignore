@@ -8,3 +8,5 @@ __pycache__/
 *.log
 !firmware/*.bin
 project.private.config.json
+node_modules/
+.test-output/

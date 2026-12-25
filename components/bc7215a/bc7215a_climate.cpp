@@ -177,7 +177,7 @@ void BC7215AClimate::recover_failed_tx_(const char *message) {
 }
 void BC7215AClimate::log_diagnostics_() {
   if (!stream_) return;
-  ESP_LOGI(TAG, "DIAG phase=%u MOD=%d BUSY=%d TX=%lu RX=%lu busy_error=%d uart_error=%d",
+  ESP_LOGW(TAG, "DIAG phase=%u MOD=%d BUSY=%d TX=%lu RX=%lu busy_error=%d uart_error=%d",
            unsigned(phase_), digitalRead(mod_->get_pin()), digitalRead(busy_->get_pin()),
            (unsigned long) stream_->tx_count, (unsigned long) stream_->rx_count,
            driver_->io_error, stream_->io_error);
@@ -209,6 +209,10 @@ void BC7215AClimate::begin_probe_() {
   this->status_clear_error();
   status_message_("檢查 BC7215A 通訊：先喚醒模組");
 }
+bool BC7215AClimate::remote_selected() const {
+    return paired_ok_ || ((phase_ == FAULT || phase_ == PROBE || phase_ == PROBE_WAKE ||
+                           phase_ == PROBE_TX_WAIT || phase_ == LEARN) && (saved_.magic == MAGIC || code_source_ != 0));
+  }
 bool BC7215AClimate::is_pairing() const {
   return phase_ == PAIR || phase_ == EXTRA || phase_ == LEARN;
 }
@@ -216,6 +220,7 @@ void BC7215AClimate::retry_communication() {
   std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
   // Retry cannot interrupt an in-flight AC command or an active pairing session.
   if (!driver_ || phase_ != FAULT) return;
+  startup_probe_ = startup_retry_ = false;
   begin_probe_();
 }
 void BC7215AClimate::arm_rx_watch_() {
@@ -509,6 +514,42 @@ void BC7215AClimate::cancel_pairing() {
     status_message_("配對已取消；按開始配對可重新開始");
   }
 }
+// This destructive operation is reserved for a deliberate hold on SW1.
+// CancelPair on the web/HA continues to mean "abort the pending attempt".
+void BC7215AClimate::panel_cancel_or_forget(bool selected_at_press) {
+  std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
+  if (remote_pairing()) { cancel_pairing(); return; }
+  // If a frame completed a pairing *during* the hold, don't discard the new match.
+  if (!selected_at_press || !remote_selected()) return;
+  if (phase_ != LISTEN || rx_recovery_stage_ || pending_) {
+    status_message_("紅外線忙碌或通訊異常，配對未清除。請稍後重試");
+    return;
+  }
+  // Reuse the capture buffer. PairingData is too large for a stack temporary.
+  // Preserve all learned samples, Wi-Fi and the Matter fabric store.
+  std::fill_n(reinterpret_cast<unsigned char *>(&candidate_), sizeof(candidate_), 0);
+  if (!pref_.save(&candidate_) || !global_preferences->sync() ||
+      (code_source_ != 0 && !save_code_source_(0))) {
+    const bool restored = pref_.save(&saved_) && global_preferences->sync();
+    candidate_ = saved_;
+    status_message_(restored ? "清除失敗，已還原遙控器配對" : "清除失敗，請檢查儲存空間與配對狀態");
+    return;
+  }
+  saved_ = candidate_;
+  candidate_count_ = 0;
+  candidate_count_limited_ = false;
+  rx_watch_ = explicit_off_ = pending_ = paired_ok_ = known_ = false;
+  desired_ = current_;
+  ac_->stopCapture();
+  phase_ = UNPAIRED;
+  driver_->setRx();
+  if (paired_) paired_->publish_state(false);
+  if (known_sensor_) known_sensor_->publish_state(false);
+  if (match_info_) match_info_->publish_state("尚未配對");
+  if (pairing_id_) pairing_id_->publish_state("尚未配對");
+  publish_learned_();
+  status_message_("已清除遙控器配對，已保留學碼與網路設定");
+}
 void BC7215AClimate::next_match() {
   std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
   if (rx_recovery_stage_) return;
@@ -581,15 +622,59 @@ void BC7215AClimate::publish_settings_() {
   if (known_sensor_) known_sensor_->publish_state(known_);
   this->publish_state();
 }
+// Gen2: only recover the verified two-block prefix of this extended PWM
+// family. Never reuse the erroneous 0x35 format for transmitting a 0x30 frame.
+static bool recover_extended_134(BC7215AC &ac, bool pairing) {
+  if (ac.sampleCount != 1 || ac.sampleStatus[0] != 0xb5 ||
+      ac.sampleFormat[0].signature.inByte != 0x35) return false;
+  auto &d = ac.sampleData[0];
+  if (d.bitLen < 273 || d.bitLen > 275) return false;
+  const auto bits = [&](unsigned pos, unsigned n) -> unsigned {
+    const unsigned i = pos / 8;
+    return ((unsigned(d.data[i]) | (unsigned(d.data[i+1]) << 8)) >> (pos % 8)) & ((1u<<n)-1);
+  };
+  for (unsigned offset : {0u,67u}) {
+    if (bits(offset+32,3) != 2 || bits(offset+24,8) != (offset ? 0x70 : 0x50)) return false;
+    unsigned sum = 10;
+    for (unsigned i=0; i<4; ++i) sum += bits(offset+8*i,4);
+    for (unsigned i=0; i<3; ++i) sum += bits(offset+39+8*i,4);
+    if ((sum & 15) != bits(offset+63,4)) return false;
+  }
+  for (unsigned i=0; i<24; i+=8) {
+    if (bits(67+i,8)!=bits(i,8) || bits(134+i,8)!=bits(i,8)) return false;
+  }
+  if (pairing && (bits(0,4)!=9 || bits(8,4)!=9)) return false;
+  // Known-good 134-bit transmit timing captured on the original board,
+  // also exercised by tests/vendor_core_test.cpp.
+  static constexpr uint8_t format[32] = {
+    0x14,0xfd,0x0c,0x5d,0x14,0xfd,0x3d,0xfd,0x1e,0x98,0x62,0xa2,0x05,0x92,0x05,0xff,
+    0,0,0x23,0x90,0x43,0xa0,0x43,0,0x66,0x90,0x2f,0x11,0x59,0x11,0x1f,0xe9};
+  d.bitLen=134;
+  d.data[16]&=0x3f;
+  memset(d.data+17,0,sizeof(d.data)-17);
+  ac.sampleStatus[0]=ac.sampleFormat[0].signature.inByte=0x30;
+  memcpy(ac.sampleFormat[0].format,format,sizeof(format));
+  return true;
+}
 void BC7215AClimate::received_() {
   if (phase_ == LEARN) { received_learning_(); return; }
+  if (phase_ == PAIR || (phase_ == LISTEN && paired_ok_ && !code_source_ &&
+      candidate_.base.count==1 && candidate_.base.status[0]==0x30 &&
+      candidate_.base.data[0].bitLen==134)) {
+    if (recover_extended_134(*ac_, phase_ == PAIR) && phase_ == PAIR)
+      ESP_LOGW(TAG, "Gen2 2.2.7 verified extended frame, trying 134-bit profile");
+  }
   if (phase_ == PAIR) {
     capture_(candidate_.base); // Store all raw segments BEFORE library normalizes them.
     if (valid_learned_(candidate_.base) && try_factory_pairing_(candidate_.base)) return;
-    if (valid_(candidate_.base) && ac_->init()) request_extra_();
+    bool damaged = !valid_(candidate_.base);
+    for (unsigned i=0; i<candidate_.base.count && i<4; i++)
+      damaged |= (candidate_.base.status[i] & 0x80) != 0;
+    if (!damaged && ac_->init()) request_extra_();
     else {
       ac_->startCapture();
-      status_message_(factory_profile_count() ? "未匹配。請發送此型號已收錄的設定，或設冷房25°C按風速鍵重試" :
+      if (damaged) status_message_("訊號未通過檢查，請用冷房25°C、間隔兩秒短按一次風速鍵");
+      else status_message_(factory_profile_count() ? "未匹配。請發送此型號已收錄的設定，或設冷房25°C按風速鍵重試" :
                                                "未匹配，請確認冷房25°C後再試");
     }
     return;
@@ -954,7 +1039,9 @@ void BC7215AClimate::loop() {
   if (service_rx_recovery_()) return;
   if (phase_ == PROBE_WAKE || phase_ == PROBE_TX_WAIT) {
     stream_->drain_raw(); // Log pre-probe bytes, but do not accept them as the ACK.
-    if (millis() - since_ < 50) return;
+    const uint32_t settle_ms = phase_ != PROBE_WAKE ? 50U :
+        startup_retry_ ? 3000U : startup_probe_ ? 1000U : 50U;
+    if (millis() - since_ < settle_ms) return;
     if (phase_ == PROBE_WAKE) {
       driver_->setTx();
       phase_ = PROBE_TX_WAIT;
@@ -973,7 +1060,7 @@ void BC7215AClimate::loop() {
       driver_->setShutDown();
       phase_ = PROBE;
       since_ = millis();
-      ESP_LOGI(TAG, "PROBE F7 00: writes=%lu, write-start delta=%lu us (software timing)",
+      ESP_LOGW(TAG, "Gen2 2.2.7 TX3 RX4 PROBE F7 00: writes=%lu, write-start delta=%lu us (software timing)",
                (unsigned long) (stream_->tx_count - probe_tx_start_),
                (unsigned long) stream_->write_delta_us);
       log_diagnostics_();
@@ -982,7 +1069,8 @@ void BC7215AClimate::loop() {
   }
   if (phase_==PROBE) {
     if (driver_->cmdCompleted()) {
-      ESP_LOGI(TAG, "PROBE received 7A; RX bytes=%lu",
+      startup_probe_ = startup_retry_ = false;
+      ESP_LOGW(TAG, "Gen2 2.2.7 PROBE received 7A; RX bytes=%lu",
                (unsigned long) (stream_->rx_count - probe_rx_start_));
       driver_->setRx(); delay(50); driver_->setTx();
       if (code_source_) {
@@ -1010,6 +1098,13 @@ void BC7215AClimate::loop() {
       }
     } else if (millis()-since_>1500) {
       const auto received = stream_->rx_count - probe_rx_start_;
+      if (startup_probe_ && !startup_retry_ && received == 0 && !stream_->io_error && !driver_->io_error) {
+        startup_retry_ = true;
+        ESP_LOGW(TAG, "Gen2 2.2.7 startup: no response, one delayed probe only");
+        begin_probe_();
+        return;
+      }
+      startup_probe_ = startup_retry_ = false;
       fault_(received == 0 ? "探測1500ms內未收到UART資料；已恢復接收，可重試通訊" :
                             "探測收到UART資料但未確認7A；請查看RX紀錄並重試通訊");
     }
@@ -1050,6 +1145,7 @@ void BC7215AClimate::loop() {
       // Drop this incomplete capture without replacing the user's HA status.
       // Keep the buffer bound: truncated multi-segment frames must not be parsed.
       ESP_LOGD(TAG, "RX capture overflow: discarded; resuming reception");
+      if (phase_ == PAIR) status_message_("收到過多訊號，請隔兩秒再短按一次風速鍵");
       if (phase_ == LEARN) status_message_("學碼訊號超過四段；未保存截斷樣本，請短按重試");
       if (phase_ == LISTEN) ac_->resumeCapture();
       else ac_->startCapture();
@@ -1062,7 +1158,7 @@ void BC7215AClimate::loop() {
   service_rx_watch_();
 }
 void BC7215AClimate::dump_config() {
-  ESP_LOGCONFIG(TAG, "BC7215A ESPHome v2.2.2 BLE + Matter; library %s", ac_ ? ac_->getLibVer() : "?");
+  ESP_LOGCONFIG(TAG, "BC7215A Gen2 ESPHome v2.2.7 BLE + Matter; library %s", ac_ ? ac_->getLibVer() : "?");
   LOG_PIN("  MOD: ", mod_); LOG_PIN("  BUSY: ", busy_);
   this->check_uart_settings(19200, 2, uart::UART_CONFIG_PARITY_NONE, 8);
 }

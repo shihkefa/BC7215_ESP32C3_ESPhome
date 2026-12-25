@@ -146,9 +146,12 @@ void Portal::handleRequest(AsyncWebServerRequest *request) {
       (!password.empty() && password.size() < 8)) {
     return 400;
   }
-  this->set_timeout("save_wifi", 300, [ssid, password]() {
+  this->set_timeout("save_wifi", 300, [this, ssid, password]() {
     auto *network = wifi::global_wifi_component;
-    if (network->is_ap_active()) {
+    // Keep the original deadline through every failed attempt. The IDF
+    // driver reconnects the STA without tearing down the provisioning AP.
+    if (this->ap_timed_ || network->is_ap_active()) {
+      this->online_window_ = false;
       // Keep the provisioning AP alive if the new credentials are wrong.
       // Start before saving so save_wifi_sta()'s cooldown shortcut cannot
       // launch a second connection attempt in the normal success path.

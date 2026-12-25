@@ -14,6 +14,8 @@ class Portal : public Component, public AsyncWebHandler {
   // activates fallback AP before WebServer::setup() runs.
   float get_setup_priority() const override { return setup_priority::WIFI + 2.0f; }
   void setup() override { base_->add_handler(this); }
+  void request_manual_ap();
+  void ap_tick();
   bool canHandle(AsyncWebServerRequest *request) const override;
   void handleRequest(AsyncWebServerRequest *request) override;
   void set_climate(bc7215a::BC7215AClimate *climate) { climate_ = climate; }
@@ -22,6 +24,11 @@ class Portal : public Component, public AsyncWebHandler {
   AsyncWebServerResponse *learned_code_(AsyncWebServerRequest *request);
   int schedule_learning_(AsyncWebServerRequest *request, std::string_view route);
   int schedule_wifi_(AsyncWebServerRequest *request);
+  bool boot_ap_armed_{true};
+  bool ap_timed_{false};
+  bool online_window_{false};
+  bool closing_{false};
+  uint32_t ap_since_{0};
   bc7215a::BC7215AClimate *climate_{nullptr};
   std::atomic<bool> learned_request_pending_{false};
   web_server_base::WebServerBase *base_;

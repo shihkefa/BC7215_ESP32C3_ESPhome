@@ -308,5 +308,37 @@ int main() {
    assert(x.driver.aborts==1&&x.c.rx_watch_); // Pairing pauses guard, doesn't cancel it.
    x.c.phase_=x.c.LISTEN;x.c.service_rx_watch_();assert(x.driver.aborts==2);
   }
+  {
+   Fixture x;auto &c=x.c;binary_sensor::BinarySensor paired,known;
+   text_sensor::TextSensor id,match;
+   c.set_paired(&paired);c.set_pairing_id(&id);c.set_match_info(&match);c.known_sensor_=&known;
+   assert(c.pref_.save(&c.saved_));const auto original=preferences;
+   c.start_pairing(); assert(c.remote_pairing());
+   c.panel_cancel_or_forget(false);
+   assert(c.phase_==c.LISTEN && paired.state && c.remote_selected() && original==preferences);
+   c.start_pairing();c.phase_=c.EXTRA;c.panel_cancel_or_forget(false);
+   assert(c.remote_selected() && !c.remote_pairing() && original==preferences);
+   c.panel_cancel_or_forget(false);assert(c.remote_selected()); // completed mid-hold
+   c.pending_=true;c.panel_cancel_or_forget(true);assert(c.remote_selected() && original==preferences);
+   c.pending_=false;
+   preference_sync_ok=false;c.panel_cancel_or_forget(true);
+   assert(c.remote_selected() && original==preferences);
+   preference_sync_ok=true;
+   preferences[10000]={2,3,4};preferences[10001]={5,6,7};
+   c.panel_cancel_or_forget(true);
+   assert(!c.remote_selected()&&!c.is_pairing()&&!paired.state&&!known.state);
+   assert(c.phase_==c.UNPAIRED&&id.state=="尚未配對"&&match.state=="尚未配對");
+   assert(!c.known_&&!c.pending_&&!c.saved_.magic&&!c.candidate_.magic&&ir_count==0);
+   PairingData boot{};assert(c.pref_.load(&boot)&&!c.apply_pairing_(boot));
+   assert(preferences[10000].at(1)==3 && preferences[10001].at(1)==6);
+   c.start_pairing();c.panel_cancel_or_forget(false);assert(c.phase_==c.UNPAIRED&&ir_count==0);
+  }
+  {Fixture x;auto &c=x.c;
+   c.code_source_pref_=global_preferences->make_preference<uint32_t>(0xBC730100);
+   assert(c.save_code_source_(1));preferences[12345]={4,5,6};
+   c.panel_cancel_or_forget(true);
+   uint32_t source=1;assert(c.code_source_pref_.load(&source)&&source==0);
+   assert(!c.remote_selected() && preferences[12345].at(0)==4 && ir_count==0);}
+  std::cout << "PASS: abort PAIR/EXTRA, protected holds, forget, storage errors, inactive after reboot, no IR, preserve samples\n";
   std::cout << "PASS: core pairing, normal TX/RX, unknown fan recovery, retired feature no-op, environment, Matter batching, no IR replay\n";
 }

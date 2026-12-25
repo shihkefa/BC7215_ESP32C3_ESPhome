@@ -1,98 +1,131 @@
-"""Exercise production pairing transitions and the YAML light automation."""
+"""Run both production YAML lambdas against deterministic GPIO, timer and output doubles."""
+import argparse, subprocess, textwrap
 from pathlib import Path
-import argparse
-import subprocess
-import textwrap
-
 p=argparse.ArgumentParser()
 p.add_argument('--cxx',default='g++')
 p.add_argument('--cxx-arg',action='append',default=[])
 p.add_argument('--build-dir',type=Path,required=True)
-args=p.parse_args()
+a=p.parse_args()
 root=Path(__file__).resolve().parents[1]
-cpp=(root/'components/bc7215a/bc7215a_climate.cpp').read_text(encoding='utf-8')
-header=(root/'components/bc7215a/bc7215a_climate.h').read_text(encoding='utf-8')
-y=(root/'bc7215a-c3.yaml').read_text(encoding='utf-8')
-def extract(name):
-    pos=cpp.index('BC7215AClimate::'+name+'(')
-    start=cpp.rfind('\n',0,pos)+1
-    opening=cpp.index('{',pos); end=opening+1; level=1
-    while level:
-        level+=(cpp[end]=='{')-(cpp[end]=='}'); end+=1
-    return cpp[start:end]
-phase=header[header.index('enum Phase'):header.index('phase_{PROBE};')+len('phase_{PROBE};')]
-automation=textwrap.dedent(y[y.index('          using namespace esphome::bc7215a;'):y.index('\nbutton:')])
-pre=r'''
-#include "status_led.h"
+b=a.build_dir.resolve();b.mkdir(parents=True,exist_ok=True)
+def body(name):
+    s=(root/name).read_text('utf8').split('lambda: |-\n',1)[1]
+    return textwrap.dedent(s.split('\n  - interval:',1)[0])
+code=r'''
 #include <cassert>
-#include <mutex>
-uint32_t now=0;uint32_t millis(){return now;}
-#include <string>
-#include <iostream>
-struct Sensor {std::string value; void publish_state(const char *v){value=v;}
- void publish_state(bool v){value=v?"on":"off";}};
-struct AC {void stopCapture(){} void startCapture(){}};
-struct Driver {void setRx(){}};
-struct PairingData {int marker=0;};
-struct BC7215AClimate {
-'''
-mock=r'''
- AC ac; AC *ac_=&ac; Driver driver; Driver *driver_=&driver;
- Sensor match,identity,paired,known;
- Sensor *match_info_=&match,*pairing_id_=&identity,*paired_=&paired,*known_sensor_=&known;
- bool pending_=false, paired_ok_=false,known_=false,restore=false,count_ok=true;
- unsigned rx_recovery_stage_=0;bool rx_watch_=false;
- unsigned code_source_=0;bool restore_code_source_(){return false;}
- std::recursive_mutex learning_mutex_;
- PairingData candidate_,saved_{42}; std::string status;
- bool apply_pairing_(const PairingData &){return restore;}
- bool count_candidates_(){if(!count_ok)phase_=FAULT;return count_ok;}
- void publish_match_(){} void listen_(){phase_=LISTEN;}
- void status_message_(const char *s){status=s;}
- static unsigned factory_profile_count(){return 0;}
- bool is_pairing()const; void start_pairing(); void cancel_pairing();
-};
-struct Light {
- bool on=false;int calls=0,color=0;float brightness=0;
- struct Call {Light *l;bool state=false;
-   void set_brightness(float b){l->brightness=b;}
-   void set_rgb(float r,float g,float b){l->color=(r?4:0)|(g?2:0)|(b?1:0);}
-   void set_state(bool v){state=v;}
-   void set_transition_length(int){}
-   void perform(){l->on=state;l->calls++;}
- };
- Call make_call(){return {this};}
-};
-struct WiFi {bool ap=false,connected=false;bool is_ap_active(){return ap;}bool is_connected(){return connected;}};
-struct Matter {bool open=false;bool is_commissioning_window_open(){return open;}};
-BC7215AClimate ac_controller; Light pairing_rgb;WiFi network_wifi;Matter matter_controller;
+#include <cstdio>
+#include <initializer_list>
+#include "gen2_panel.h"
+using namespace esphome;
 #define id(x) x
-'''
-tests=r'''
-int main(){
- auto &c=ac_controller;auto &led=pairing_rgb;
- tick();assert(led.on&&led.color==4&&led.calls==1);
- network_wifi.ap=true;tick();assert(led.on&&led.color==4);now+=500;tick();assert(!led.on);
- c.phase_=c.UNPAIRED;now+=500;tick();assert(led.on&&led.color==4);
- c.start_pairing();tick();assert(led.on&&led.color==1);c.restore=false;c.cancel_pairing();tick();assert(led.on&&led.color==4);
- now+=500;tick();assert(!led.on); // AP red blinking resumes after cancellation.
- network_wifi.ap=false;network_wifi.connected=true;c.phase_=c.LISTEN;tick();assert(led.on&&led.color==2);
- c.start_pairing();tick();assert(led.on&&led.color==1&&led.brightness==0.20f);
- const int first=led.calls;for(int i=0;i<100;i++)tick();assert(led.calls==first);
- now+=500;tick();assert(!led.on);c.phase_=c.EXTRA;tick();assert(!led.on);
- c.restore=true;c.cancel_pairing();tick();assert(c.phase_==c.LISTEN&&led.color==2&&c.candidate_.marker==42);
- c.start_pairing();c.restore=false;c.cancel_pairing();tick();assert(c.phase_==c.UNPAIRED&&!c.paired_ok_&&c.saved_.marker==42);
- c.phase_=c.LISTEN;matter_controller.open=true;tick();assert(led.color==2&&led.on);
- now+=500;tick();assert(led.on&&led.color==2);matter_controller.open=false;tick();assert(led.on&&led.color==2);
- matter_controller.open=true;tick();assert(led.on&&led.color==2);
- c.phase_=c.LISTEN;tick();assert(led.color==2);matter_controller.open=false;tick();assert(led.color==2);
- network_wifi.connected=false;tick();assert(led.color==4&&led.on);
- std::cout<<"PASS production YAML RGB: four modes, Matter leaves steady green, blink continuity, pairing cancellation, no repeated effect/transition calls\\n";
+uint32_t ms=0xfffff000; uint32_t millis(){return ms;}
+struct In {
+ bool state=false;bool has_state(){return true;}
+ void turn_on(){state=true;}
+} ir_pair_key,smart_home_pair_key,wechat_gate;
+struct Out {
+ bool lit=false;void turn_on(){lit=true;}void turn_off(){lit=false;}
+} ir_red,ir_green,wifi_red,wifi_green;
+struct Script {int n=0;void execute(){++n;}} wechat_timeout,open_matter_from_pair_key;
+struct Portal {int n=0;void request_manual_ap(){++n;}} gen2_portal;
+struct Mijia {
+ bool saved=false;
+ bool configured(){return saved;}
+ void set_panel_diagnostic(const char*,uint32_t,uint32_t){}
+} mijia_controller;
+struct Network {bool wifi=false;bool is_connected(){return wifi;}} network_wifi;
+int sensor_i2c=0;
+uint8_t result=0;
+namespace esphome::gen2 {
+struct PanelDriver {
+ void update(int,Mode m,bool p,bool r){result=requested_bits(m,p,r);}
+ const char* label(){return "";}
+ uint32_t writes() const{return 0;}
+ uint32_t errors() const{return 0;}
+};
 }
-
+struct AC {
+ bool selected=true,pairing=false;int pairs=0,next=0,holds=0;
+ bool remote_selected(){return selected;}bool remote_pairing(){return pairing;}bool is_pairing(){return pairing;}
+ void next_match(){++next;}void start_pairing(){++pairs;}
+ void panel_cancel_or_forget(bool can_clear){assert(can_clear==selected);++holds;}
+} ac_controller;
+void buttons(){
+'''+body('pair-keys.yaml')+r'''
+}
+void lights(){
+'''+body('panel-lights.yaml')+r'''
+}
+void event(In &button,bool pressed,unsigned delay){ms+=delay;button.state=pressed;buttons();}
+void clicks(In &button,int count,unsigned gap=120){
+ for(int i=0;i<count;i++){event(button,true,gap);event(button,false,95);}
+}
+void rest(){ms+=700;buttons();}
+int main(){
+ auto &a=ac_controller;
+ auto &one=ir_pair_key; auto &two=smart_home_pair_key;
+ one.state=two.state=true;buttons();ms+=14000;buttons();
+ one.state=two.state=false;buttons();rest();assert(!a.holds && !wechat_gate.state);
+ for(int i=1;i<=12;i++) {
+   int before=a.next, paired=a.pairs;
+   clicks(one,i,600);
+   ms+=649;buttons();assert(a.next==before && a.pairs==paired);
+   ms++;buttons();assert(a.next==before+(i==3) && a.pairs==paired+(i==10));
+ }
+ assert(a.next==1 && a.pairs==1);
+ clicks(two,3);rest();assert(!gen2_portal.n);
+ clicks(two,10);rest();assert(gen2_portal.n==1 && !wechat_gate.state);
+ clicks(one,3);event(one,true,100);event(one,true,9999);
+ assert(a.holds==0 && a.next==1);event(one,true,1);assert(a.holds==1);
+ event(one,true,18000);event(one,false,20);rest();assert(a.holds==1 && a.next==1);
+ event(two,true,100);event(two,true,10000);
+ assert(wechat_gate.state && open_matter_from_pair_key.n==1 && gen2_portal.n==1);
+ event(two,false,9000);rest();assert(open_matter_from_pair_key.n==1);
+ event(two,true,100);event(two,false,10000);
+ assert(wechat_timeout.n==1 && open_matter_from_pair_key.n==2);
+ for(int i=0;i<10;++i){event(one,true,90);event(two,true,0);event(one,false,95);event(two,false,0);}
+ rest();assert(a.pairs==2 && a.next==1 && gen2_portal.n==2);
+ a.pairing=true;clicks(one,10);rest();assert(a.pairs==2);
+ gen2::Key roll;roll.sample(false,0xfffff010);roll.sample(true,0xfffff050);
+ assert(roll.sample(true,uint32_t(0xfffff050u+10000))==gen2::Gesture::HOLD);
+ for (int wifi=0;wifi<2;wifi++)for(int paired=0;paired<2;paired++)
+ for(int selected=0;selected<2;selected++)for(int pairing=0;pairing<2;pairing++){
+   network_wifi.wifi=wifi; mijia_controller.saved=paired;
+   a.selected=selected; a.pairing=pairing; lights();
+   assert((result&3)==(wifi | paired<<1));
+   int red=0,green=0,ir=0;
+   for(unsigned t=0;t<4000000;t+=100){
+     auto f=gen2::drive(result,t,t);
+     assert(f.next_us>0&&f.next_us<=20000);
+     const unsigned on=(~f.port)&255;
+     assert((on&0xf0)==0 && (on&3)!=3 && ((on&12)==4 || (on&12)==8));
+     bool r=on&1,g=on&2;
+     assert(bool(on&8)==bool(pairing?((t/500000)&1):selected));
+     if(wifi && paired) {
+       if (t<2000000)assert(!g);else assert(!r);
+       assert(f.next_us<=8000);
+     } else {assert(r==bool(wifi) && g==bool(paired));}
+     red+=r;green+=g;ir+=bool(on&8);
+   }
+   if(wifi && paired)assert(red==green && red>=9700 && red<10600);
+   assert(ir==(pairing?20000:selected?40000:0));
+ }
+ for(uint64_t origin : {0ULL,4294967000ULL,864000000000ULL}){
+  uint32_t prev=0;int levels=0;
+  for(uint32_t j=0;j<250;j++){
+   auto f=gen2::drive(3,origin+j*8000,j*8000);
+   uint32_t duty=(f.port&1)?0:f.next_us;
+   assert(j<=125?duty>=prev:duty<=prev);
+   if (duty!=prev)levels++;
+   prev=duty;
+  }
+  assert(levels>130);
+ }
+ puts("PASS all 16 WiFi/Mijia/IR combinations, 4s red/green PWM, non-overlap, ramp, IR cadence, long uptime and gestures");
+}
 '''
-args.build_dir.mkdir(parents=True,exist_ok=True)
-source=args.build_dir/'pairing_led_test.cpp';exe=args.build_dir/'pairing_led_test.exe'
-source.write_text(pre+phase+mock+'\n'.join(extract(n) for n in ['is_pairing','start_pairing','cancel_pairing'])+'\nvoid tick(){\n'+automation+'\n}\n'+tests,encoding='utf-8')
-subprocess.run([args.cxx,*args.cxx_arg,'-std=c++17','-Wall','-Wextra','-I'+str(root/'components/bc7215a'),str(source),'-o',str(exe)],check=True)
-subprocess.run([str(exe.resolve())],check=True)
+file=b/'panel.cpp';file.write_text(code,'utf8')
+exe=b/'panel.exe'
+subprocess.run([a.cxx,*a.cxx_arg,'-std=c++17','-I'+str(root/'components/bc7215a'),str(file),'-o',str(exe)],check=True)
+subprocess.run([str(exe)],check=True)
+

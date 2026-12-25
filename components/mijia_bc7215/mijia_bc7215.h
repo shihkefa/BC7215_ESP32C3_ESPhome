@@ -18,6 +18,13 @@ class MijiaBridge : public Component, public uart::UARTDevice {
   void set_status_sensor(text_sensor::TextSensor *value) { status_sensor_ = value; }
   void set_diagnostic_sensor(text_sensor::TextSensor *value) { diagnostic_sensor_ = value; }
   void set_connected_sensor(binary_sensor::BinarySensor *value) { connected_sensor_ = value; }
+  // The panel may use remembered provisioning, but a remembered state must
+  // never count as a new network reply or as a reason to request pairing.
+  uint8_t network_state() const { return network_state_ == 0 && configured_ ? 4 : network_state_; }
+  bool configured() const { return configured_; }
+  void set_panel_diagnostic(const char *mode, uint32_t writes, uint32_t errors) {
+    panel_mode_ = mode; panel_writes_ = writes; panel_errors_ = errors;
+  }
   void start_pairing() { pairing_requested_ = true; }
  protected:
   void receive_(uint32_t now);
@@ -26,6 +33,9 @@ class MijiaBridge : public Component, public uart::UARTDevice {
   void close_window_();
   void accept_reply_(const Reply &reply, uint32_t now);
   void check_pairing_reply_(uint32_t now);
+  void finish_status_poll_(uint32_t now);
+  void remember_network_(bool configured);
+  void flush_history_(uint32_t now);
   void publish_connection_(bool connected);
   void publish_status_(const char *status);
   void log_diagnostics_(uint32_t now);
@@ -35,7 +45,15 @@ class MijiaBridge : public Component, public uart::UARTDevice {
   text_sensor::TextSensor *diagnostic_sensor_{};
   binary_sensor::BinarySensor *connected_sensor_{};
   ReplyParser parser_;
+  static constexpr uint32_t HISTORY_KEY = 0xBC721247U;
+  static constexpr uint32_t CONFIGURED = 0x12470301U, UNCONFIGURED = 0x12470300U;
+  const char *panel_mode_{"init"};
+  uint32_t panel_writes_{0}, panel_errors_{0};
+  ESPPreferenceObject history_pref_;
+  bool configured_{false}, history_dirty_{false}, retry_save_{false};
+  uint32_t last_save_attempt_{0};
   uint8_t network_state_{0};
+  uint8_t poll_status_{0}, pending_status_{0};
   uint32_t poll_interval_{1000}, next_poll_{0}, sent_at_{0}, last_reply_{0};
   bool waiting_{false}, reply_started_{false}, seen_reply_{false};
   bool pairing_requested_{false}, connected_{false};

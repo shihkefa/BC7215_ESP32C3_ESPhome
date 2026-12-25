@@ -9,7 +9,8 @@ struct BridgeFixture : Fixture {
   MijiaBridge bridge;
   text_sensor::TextSensor ms;
   binary_sensor::BinarySensor recent;
-  BridgeFixture() {
+  BridgeFixture(bool reboot=false) {
+    if (!reboot) preferences.erase(MijiaBridge::HISTORY_KEY);
     bridge.parent_=&mbus;bridge.set_climate(&c);
     bridge.set_status_sensor(&ms);bridge.set_connected_sensor(&recent);
     bridge.setup();c.publish_settings_();
@@ -86,7 +87,61 @@ static void check_auto_pairing() {
    assert(!x.bridge.auto_pair_count_&&x.bridge.pairing_cooldown_&&x.ms.state=="配網指令傳送失敗");}
   std::cout<<"PASS renewal, cooldown, joined/abnormal guards, invalid/mixed/silent frames, manual, rollover, failed TX, no IR\n";
 }
+
+static void check_provisioning_memory() {
+  {BridgeFixture x;
+   auto before=preferences;
+   assert(!x.bridge.configured_ && x.bridge.network_state()==0);
+   x.poll();x.reply(packet({1,255,255,255,255,255}));
+   x.poll();x.reply(packet({1,255,255,255,255}));
+   x.poll();x.reply(packet({1,255,255,255,255,19}));
+   x.poll();x.reply(packet({1,0xa0,4,255,255,255,255}));
+   x.poll();x.reply(packet({1,1,31,1,0,255}));
+   assert(preferences==before&&!x.bridge.configured_&&ir_count==0);
+   x.poll();x.reply(packet({1,255,22,255,255}));
+   assert(x.bridge.configured_ && x.bridge.network_state()==4 && x.bridge.accepted_controls_==1);
+   assert(!x.bridge.history_dirty_ && preferences.size()==before.size()+1);
+   BridgeFixture restart(true);
+   assert(restart.bridge.network_state()==4 && restart.bridge.protected_network_ && !restart.recent.state);
+   assert(restart.ms.state.find("上次記錄")!=std::string::npos && !restart.c.pending_ && ir_count==0);
+   restart.poll();restart.reply(packet({1,255,255,255,255,255}));
+   test_time+=35000;restart.bridge.loop();
+   assert(!restart.recent.state && restart.bridge.network_state()==4 && restart.bridge.auto_pair_count_==0);}
+  for(int condition=1;condition<=2;condition++){
+   BridgeFixture x; network_poll(x,4);const auto saved=preferences;
+   preference_save_ok=false;network_poll(x,4);
+   assert(!x.bridge.history_dirty_); // no duplicate write per poll
+   preference_save_ok=true;
+   for(uint8_t state:{5,6,7,3}){network_poll(x,state);assert(x.bridge.network_state()==state&&x.bridge.configured_);}
+   network_poll(x,4);
+   for(int i=0;i<2;i++)network_poll(x,condition);
+   assert(preferences==saved && x.bridge.network_state()==4);
+   x.poll();x.reply(packet({1,0xaa,1,(uint8_t)condition}));x.reply({0xff},12);
+   test_time+=170;x.bridge.loop();
+   assert(x.bridge.configured_ && preferences==saved);
+   network_poll(x,condition);network_poll(x,condition);
+   x.poll();auto mixed=packet({1,0xaa,1,(uint8_t)condition});mixed.insert(mixed.begin(),0);x.reply(mixed);
+   test_time+=160;x.bridge.loop();network_poll(x,condition);network_poll(x,condition);
+   assert(preferences==saved&&x.bridge.configured_);
+   network_poll(x,condition);
+   assert(!x.bridge.configured_ && x.bridge.network_state()==condition && !x.bridge.auto_pair_count_ && !ir_count);
+   BridgeFixture restart(true);
+   assert(!restart.bridge.configured_ && restart.bridge.network_state()==0 && !restart.bridge.auto_pair_count_);}
+  {BridgeFixture x;preference_save_ok=false;network_poll(x,4);
+   assert(x.bridge.configured_ && x.bridge.history_dirty_);
+   preference_save_ok=true;network_poll(x,4);assert(x.bridge.history_dirty_);
+   test_time+=30001;x.bridge.loop();assert(!x.bridge.history_dirty_);
+   BridgeFixture restart(true);assert(restart.bridge.network_state()==4);}
+  {BridgeFixture x;preference_sync_ok=false;network_poll(x,4);
+   assert(x.bridge.history_dirty_);preference_sync_ok=true;test_time+=31000;x.bridge.loop();
+   assert(!x.bridge.history_dirty_);}
+  {BridgeFixture x;preferences[MijiaBridge::HISTORY_KEY]={1,2,3,4};BridgeFixture corrupt(true);
+   assert(!corrupt.bridge.configured_);}
+  std::cout<<"PASS Mijia provision history: live status, command, reboot, silence, ACK, faults, clean removal, no duplicate writes, failed save/sync, corrupt marker\n";
+}
+
 int main() {
+  check_provisioning_memory();
   check_auto_pairing();
   {BridgeFixture x;x.c.known_=false;x.c.current_.temperature=26;x.poll();
    const auto &tx=x.mbus.tx;

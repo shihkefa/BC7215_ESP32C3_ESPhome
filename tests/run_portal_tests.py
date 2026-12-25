@@ -10,9 +10,10 @@ import subprocess
 
 p=argparse.ArgumentParser()
 p.add_argument('--cxx',required=True)
+p.add_argument('--cxx-arg', action='append', default=[])
 p.add_argument('--build-dir',type=Path,required=True)
 p.add_argument('--source',type=Path,default=Path(__file__).resolve().parents[1])
-p.add_argument('--esphome-root',type=Path,required=True,help='Path to the ESPHome Python package directory containing components/wifi')
+p.add_argument('--esphome-root',type=Path,default=Path('work/esphome-runtime/esphome'),help='Path to the ESPHome Python package directory containing components/wifi')
 a=p.parse_args()
 b=a.build_dir.resolve();b.mkdir(parents=True,exist_ok=True)
 portal=(a.source/'components/bc7215a_web').resolve()
@@ -94,7 +95,7 @@ struct Component {
  void set_timeout(std::string name,uint32_t ms,std::function<void()>fn){timeouts[name]=std::move(fn);delays[name]=ms;}
  void run_timeout(std::string name){auto fn=std::move(timeouts.at(name));timeouts.erase(name);fn();}
 };
-struct Application {std::string get_name(){return "bc7215a-c3-aabbcc";}};
+struct Application {std::string get_name(){return "bc7215-gen2-aabbcc";}};
 inline Application App;
 namespace web_server_base {struct WebServerBase {void add_handler(AsyncWebHandler*){}};}
 namespace web_server {struct WebServer {void handleRequest(AsyncWebServerRequest*r){r->send(200);}};}
@@ -102,10 +103,11 @@ namespace json {struct JsonBuilder {JsonObject root(){return {};}std::string ser
 namespace wifi {
 enum {WIFI_COMPONENT_STATE_CONNECTED,WIFI_COMPONENT_STATE_CONNECTING,WIFI_COMPONENT_STATE_COOLDOWN,WIFI_COMPONENT_STATE_DISABLED};
 struct SavedWifiSettings {char ssid[33];char password[65];};
-struct WiFiAP {std::string ssid,password;void set_ssid(const char*s){ssid=s;}void set_password(const char*s){password=s;}};
+struct WiFiAP {std::string ssid,password; std::string get_password() const {return password;}void set_ssid(const char*s){ssid=s;}void set_password(const char*s){password=s;}};
 struct Pref {SavedWifiSettings saved{};void save(const SavedWifiSettings*s){saved=*s;}};
 struct WiFiScanResult {bool get_is_hidden()const{return false;}std::string get_ssid()const{return "fixture";}int get_rssi()const{return -45;}bool get_with_auth()const{return true;}};
-struct WiFiComponent {
+struct WiFiComponent { WiFiAP get_ap()const{return {"","test12345"};}
+ uint32_t ap_timeout_=30000;void set_ap_timeout(uint32_t t){ap_timeout_=t;}
  int state_=WIFI_COMPONENT_STATE_CONNECTED,selected_sta_index_=0,starts=0,retries=0,disables=0,enables=0;
  bool ap_active=false,skip_cooldown_next_cycle_=false;
  std::string actual_ssid="Old Wi-Fi",requested_ssid,requested_password;
@@ -177,11 +179,32 @@ methods='\nnamespace esphome::wifi {\n'+ '\n'.join(extract(sig) for sig in (
     'void WiFiComponent::save_wifi_sta(const char *ssid, const char *password)',
     'void WiFiComponent::connect_soon_()'))+'\n}\n'
 
+manual=(portal/'manual_ap.cpp').read_text('utf-8')
+manual=manual[manual.index('namespace esphome::bc7215a_web'):]
+sim=r'''
+#define ESP_LOGW(...)
+using wifi_mode_t = int;
+enum { ESP_OK=0, WIFI_MODE_STA=1, WIFI_MODE_AP=2, WIFI_MODE_APSTA=3,WIFI_IF_AP=5,WIFI_AUTH_WPA2_PSK=7,WIFI_CIPHER_TYPE_CCMP=8 };
+struct wifi_config_t {struct {char ssid[32],password[64]; int ssid_len,authmode,pairwise_cipher,channel,max_connection,beacon_interval;} ap;};
+static int radio=WIFI_MODE_STA; static uint32_t clock_ = 0xffffabcd;static bool fail_config=false;
+uint32_t millis(){return clock_;}
+int esp_wifi_get_mode(int *mode){*mode=radio;return 0;}
+bool fail_stop=false;
+int esp_wifi_set_mode(int mode){if(fail_stop && mode==WIFI_MODE_STA)return -1;radio=mode;return 0;}
+int esp_wifi_set_config(int which,wifi_config_t *config){
+ assert(which==WIFI_IF_AP && config->ap.authmode==WIFI_AUTH_WPA2_PSK && config->ap.pairwise_cipher==WIFI_CIPHER_TYPE_CCMP);
+ assert(std::string(config->ap.password)=="test12345" && config->ap.ssid_len>0);
+ return fail_config?-1:0;
+}
+namespace esphome::captive_portal {struct Auto{bool active=false;int stops=0;void start(){active=true;}void end(){active=false;++stops;}bool is_active()const{return active;}} instance;
+inline Auto*global_captive_portal=&instance;}
+'''
+methods+=sim+manual
 tests=r'''
 using namespace esphome;
 AsyncWebServerRequest save_request(std::string ssid="New Wi-Fi",std::string password="test12345") {
  AsyncWebServerRequest r;r.url="/provision/save";r.method_=HTTP_POST;
- r.headers={{"X-BC7215-Request","1"},{"Origin","http://bc7215a-c3-aabbcc.local"},{"Host","bc7215a-c3-aabbcc.local"}};
+ r.headers={{"X-BC7215-Request","1"},{"Origin","http://bc7215-gen2-aabbcc.local"},{"Host","bc7215-gen2-aabbcc.local"}};
  r.args={{"ssid",ssid},{"psk",password}};return r;
 }
 void assert_accepted(const AsyncWebServerRequest& r) {
@@ -191,6 +214,65 @@ int main(){
  web_server_base::WebServerBase base;web_server::WebServer server;
  bc7215a_web::Portal portal(&base,&server);
  wifi::WiFiComponent network;wifi::global_wifi_component=&network;
+ portal.request_manual_ap();assert(radio==WIFI_MODE_APSTA);
+ clock_+=899999;portal.ap_tick();assert(radio==WIFI_MODE_APSTA);
+ portal.request_manual_ap();clock_+=899999;portal.ap_tick();assert(radio==WIFI_MODE_APSTA);
+ ++clock_;portal.ap_tick();assert(radio==WIFI_MODE_STA);
+ fail_config=true;portal.request_manual_ap();assert(radio==WIFI_MODE_STA);fail_config=false;
+ portal.ap_tick();
+ auto &dns=captive_portal::instance;
+ portal.request_manual_ap();
+ network.ap_active=true;auto saved=save_request("Manual AP");portal.handleRequest(&saved);
+ assert(saved.status==200);portal.run_timeout("save_wifi");
+ assert(network.disables==0 && network.enables==0 && network.requested_ssid=="Manual AP");
+ clock_+=15000;portal.ap_tick();assert(radio==WIFI_MODE_APSTA);
+ network.state_=wifi::WIFI_COMPONENT_STATE_CONNECTED;portal.ap_tick();assert(radio==WIFI_MODE_STA);
+ std::cout<<"PASS manual AP timeout, renewal, credentials, WPA2 config failure and rollover\n";
+ // Emulate the ESPHome fallback condition. Opening occurs after the first
+ // complete 30s of STA startup. Use virtual milliseconds for the full 15 min.
+ auto native=[&](uint32_t since){
+  if (!network.is_connected() && !dns.active && network.ap_timeout_ && clock_-since>network.ap_timeout_) {
+    radio=WIFI_MODE_APSTA;network.ap_active=true;dns.start();
+  }
+ };
+ {
+  bc7215a_web::Portal boot(&base,&server);
+  network=wifi::WiFiComponent{};network.state_=wifi::WIFI_COMPONENT_STATE_CONNECTING;
+  const uint32_t start=clock_=0;
+  clock_=29999;native(start);boot.ap_tick();assert(radio==WIFI_MODE_STA && !dns.active);
+  clock_=30001;native(start);boot.ap_tick();assert(radio==WIFI_MODE_APSTA && dns.active && !network.ap_timeout_);
+  clock_+=880000;auto bad=save_request("Wrong credentials");boot.handleRequest(&bad);boot.run_timeout("save_wifi");
+  clock_+=19999;boot.ap_tick();assert(radio==WIFI_MODE_APSTA && dns.active && network.starts==1);
+  ++clock_;fail_stop=true;boot.ap_tick();assert(radio==WIFI_MODE_APSTA && dns.active);
+  fail_stop=false;clock_+=100;boot.ap_tick();assert(radio==WIFI_MODE_STA && !dns.active && dns.stops==1);
+  clock_+=86400000;native(start);boot.ap_tick();assert(radio==WIFI_MODE_STA && !dns.active);
+  boot.request_manual_ap();assert(radio==WIFI_MODE_APSTA && dns.active);
+  clock_+=600;network.state_=wifi::WIFI_COMPONENT_STATE_CONNECTED;boot.ap_tick();
+  assert(!dns.active && radio==WIFI_MODE_STA && dns.stops==2);
+ }
+ {
+  bc7215a_web::Portal ok(&base,&server);
+  network=wifi::WiFiComponent{};clock_=10000;ok.ap_tick();assert(!network.ap_timeout_);
+  network.state_=wifi::WIFI_COMPONENT_STATE_CONNECTING;
+  clock_=100000;native(0);ok.ap_tick();assert(!dns.active && radio==WIFI_MODE_STA);
+ }
+ {
+  bc7215a_web::Portal renew(&base,&server);
+  network=wifi::WiFiComponent{};network.state_=wifi::WIFI_COMPONENT_STATE_CONNECTING;
+  clock_=0xffffaaaaU;native(0);renew.ap_tick();assert(dns.active);
+  clock_+=880000;renew.request_manual_ap();clock_+=899999;renew.ap_tick();assert(dns.active);
+  ++clock_;renew.ap_tick();assert(!dns.active && radio==WIFI_MODE_STA);
+ }
+ {
+  bc7215a_web::Portal success(&base,&server);
+  network=wifi::WiFiComponent{};network.state_=wifi::WIFI_COMPONENT_STATE_CONNECTING;
+  clock_=30001;native(0);success.ap_tick();assert(dns.active);
+  clock_+=120000;network.state_=wifi::WIFI_COMPONENT_STATE_CONNECTED;
+  dns.end();radio=WIFI_MODE_STA;success.ap_tick();assert(!dns.active && radio==WIFI_MODE_STA);
+  clock_+=1200000;success.ap_tick();assert(!dns.active && radio==WIFI_MODE_STA);
+ }
+ std::cout<<"PASS auto 30s / 900s AP, no rearm, early close, invalid credentials, retry shutdown, SW2 reopen, rollover and DNS teardown\n";
+ network=wifi::WiFiComponent{};
  // Prove the regression with the *upstream* save implementation first:
  network.save_wifi_sta("Stored only","test12345");
  assert(network.actual_ssid=="Old Wi-Fi"&&network.starts==0&&network.is_connected());
@@ -319,5 +401,5 @@ int main(){
 '''
 (b/'main.cpp').write_text('#include "portal.h"\n'+methods+tests,encoding='utf-8')
 exe=b/'portal_test.exe'
-subprocess.run([a.cxx,'c++','-std=c++17','-I'+str(b),'-I'+str(portal),str(portal/'portal.cpp'),str(b/'main.cpp'),'-o',str(exe)],check=True)
+subprocess.run([a.cxx,*(a.cxx_arg or ['c++']),'-std=c++17','-I'+str(b),'-I'+str(portal),str(portal/'portal.cpp'),str(b/'main.cpp'),'-o',str(exe)],check=True)
 subprocess.run([str(exe)],check=True)

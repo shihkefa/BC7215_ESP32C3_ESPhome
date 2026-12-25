@@ -63,7 +63,7 @@ namespace chip::DeviceLayer {
 }
 void drain(){auto q=std::move(queue);queue.clear();for(auto [f,c]:q)f(c);}
 '''.replace('ENUMS','enum esp_matter_val_type_t{'+','.join('ESP_MATTER_VAL_TYPE_'+t for t in types)+'};')
-yaml=(root/'bc7215a-c3.yaml').read_text(encoding='utf-8')
+yaml=(root/'bc7215-gen2.yaml').read_text(encoding='utf-8')
 sensor_lambda=re.search(r'path: matter_ac\.thermostat\.local_temperature[ \t]*\n(?:[ \t]*#[^\n]*\n)*([ \t]*)value: !lambda ([^\n]+)',yaml)
 assert sensor_lambda, 'Expected the actual SHT40 to Matter conversion'
 sensor_body=sensor_lambda.group(2).strip()

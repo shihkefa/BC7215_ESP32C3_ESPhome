@@ -1,0 +1,78 @@
+# SW1 GPIO9 同時是下載腳，正常上電時請先放開兩鍵。
+binary_sensor:
+  - platform: gpio
+    id: ir_pair_key
+    internal: true
+    pin:
+      number: GPIO9
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    trigger_on_initial_state: false
+    filters:
+      - delayed_on_off: 30ms
+  - platform: gpio
+    id: smart_home_pair_key
+    internal: true
+    pin:
+      number: GPIO10
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    trigger_on_initial_state: false
+    filters:
+      - delayed_on_off: 30ms
+
+interval:
+  - interval: 20ms
+    then:
+      - lambda: |-
+          static gen2::Key sw1, sw2;
+          const uint32_t now = millis();
+          if (id(ir_pair_key).has_state()) {
+            switch (sw1.sample(id(ir_pair_key).state, now, id(ac_controller).remote_selected())) {
+              case gen2::Gesture::THREE:
+                id(ac_controller).next_match();
+                break;
+              case gen2::Gesture::TEN:
+                if (!id(ac_controller).is_pairing()) id(ac_controller).start_pairing();
+                break;
+              case gen2::Gesture::HOLD:
+                id(ac_controller).panel_cancel_or_forget(sw1.selected_at_press);
+                break;
+              default: break;
+            }
+          }
+          if (id(smart_home_pair_key).has_state()) {
+            switch (sw2.sample(id(smart_home_pair_key).state, now)) {
+              case gen2::Gesture::TEN:
+                id(gen2_portal).request_manual_ap();
+                break;
+              case gen2::Gesture::HOLD:
+                if (id(wechat_gate).state) id(wechat_timeout).execute();
+                else id(wechat_gate).turn_on();
+                id(open_matter_from_pair_key).execute();
+                break;
+              default: break;
+            }
+          }
+  - interval: 100ms
+    then:
+      - lambda: id(gen2_portal).ap_tick();
+
+script:
+  - id: open_matter_from_pair_key
+    mode: restart
+    then:
+      - wait_until:
+          condition:
+            lambda: return id(matter_controller).stack_started() || id(matter_controller).is_failed();
+          timeout: 15min
+      - lambda: |-
+          if (id(matter_controller).stack_started() && !id(matter_controller).is_failed()) {
+            id(matter_controller).open_commissioning_window();
+          } else {
+            ESP_LOGW("pair_key", "Matter 尚未就緒；請確認 C3 網路連線後再長按 SW2 十秒。");
+          }

@@ -45,7 +45,7 @@ static int access_cb(uint16_t conn,uint16_t attr,ble_gatt_access_ctxt *ctx,void 
       {Guard lock; f=link.frame;}
       auto b=f.bytes;
       snprintf(json,sizeof json,
-        "{\"fw\":\"2.2.2\",\"mac\":\"%s\",\"type\":%u,\"model\":\"BC7215-C3\",\"p\":%u,\"mode\":%u,\"temp\":%u,\"fan\":%u,\"flags\":%u,\"t10\":%d,\"rh\":%u,\"err\":%u,\"seq\":%u,\"op\":%u,\"rc\":%u}",
+        "{\"fw\":\"2.2.7\",\"mac\":\"%s\",\"type\":%u,\"model\":\"BC7215-C3\",\"p\":%u,\"mode\":%u,\"temp\":%u,\"fan\":%u,\"flags\":%u,\"t10\":%d,\"rh\":%u,\"err\":%u,\"seq\":%u,\"op\":%u,\"rc\":%u}",
         address,TYPE,b[2],b[3],b[4],b[5],b[6],int(int16_t(b[7]|(b[8]<<8))),b[9],b[10],b[11],b[12],b[13]);
     }
     if(ctx->offset>strlen(json))return BLE_ATT_ERR_INVALID_OFFSET;

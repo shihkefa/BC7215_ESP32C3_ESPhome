@@ -135,6 +135,9 @@ class BC7215AClimate : public Component, public climate::Climate, public uart::U
   void start_pairing();
   void next_match();
   void cancel_pairing();
+  bool remote_pairing() const { return phase_ == PAIR || phase_ == EXTRA; }
+  bool remote_selected() const;
+  void panel_cancel_or_forget(bool selected_at_press);
   void retry_communication();
   void recover_reception();
   bool is_pairing() const;
@@ -251,6 +254,7 @@ class BC7215AClimate : public Component, public climate::Climate, public uart::U
   bool candidate_count_limited_{false};
   int key_{KEY_MODE}, active_key_{KEY_MODE};
   uint32_t since_{0};
+  bool startup_probe_{true}, startup_retry_{false};
   uint32_t probe_rx_start_{0}, probe_tx_start_{0}, diagnostic_since_{0};
 };
 }  // namespace esphome::bc7215a

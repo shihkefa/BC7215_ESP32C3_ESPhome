@@ -1,32 +1,29 @@
 const {chromium}=require(process.env.BC7215_PLAYWRIGHT || 'playwright');
 const fs=require('fs'),http=require('http'),assert=require('assert');
 const path=require('path');
-const os=require('os');
 const {execFileSync,spawnSync}=require('child_process');
 const root=path.resolve(__dirname,'../web');
-const output=process.env.BC7215_TEST_OUTPUT || fs.mkdtempSync(path.join(os.tmpdir(),'bc7215-web-'));fs.mkdirSync(output,{recursive:true});
+const output=process.env.BC7215_TEST_OUTPUT || path.resolve(__dirname,'../.test-output/browser');fs.mkdirSync(output,{recursive:true});
 const requests=[], clients=[];
 const entity=(domain,name,state,extra={})=>({id:domain+'/'+name,domain,name,state,...extra});
-// Generated test values. No physical device or network is used by this fixture.
 const fixtures=[
  entity('switch','微信藍牙控制_WeChatBLE','OFF',{value:false}),
  entity('climate','空調_AC','25',{mode:'COOL',target_temperature:'25',current_temperature:'26.4',current_humidity:'58',fan_mode:'AUTO'}),
  entity('sensor','室內溫度_Temperature','26.4 °C',{value:26.4}),entity('sensor','室內濕度_Humidity','58 %',{value:58}),
  entity('binary_sensor','已配對_Paired','ON',{value:true}),entity('binary_sensor','本次已同步_StateKnown','ON',{value:true}),
  entity('text_sensor','運作狀態_Status','配對已保存；請用原廠遙控器調溫確認同步'),entity('text_sensor','候選序號_Match','候選 01／共 03 個'),
- entity('text_sensor','配對資料識別碼_PairingID','P-00000001'),entity('text_sensor','碼庫版本_LibraryVersion','BC7215 AC library'),
- entity('text_sensor','WiFi名稱_SSID','Example Lab Wi-Fi'),entity('text_sensor','IP位址_Address','192.0.2.10'),
+ entity('text_sensor','配對資料識別碼_PairingID','P-1234ABCD'),entity('text_sensor','碼庫版本_LibraryVersion','BC7215 AC library'),
+ entity('text_sensor','WiFi名稱_SSID','Home Wi-Fi'),entity('text_sensor','IP位址_Address','192.0.2.143'),
  entity('text_sensor','Matter配對狀態_MatterStatus','配對視窗已開啟；配對紀錄 0 組'),
- entity('text_sensor','Matter配對碼','MT:SYNTHETIC.TEST'),entity('text_sensor','Matter手動配對碼','0'.repeat(11)),
- entity('binary_sensor','連線狀態_Online','ON',{value:true}),
- entity('sensor','WiFi訊號_RSSI','-50 dBm',{value:-50}),
- entity('sensor','運作時間_Uptime','100 s',{value:100}),
- entity('text_sensor','WiFi基地台_BSSID','02:00:00:00:00:01'),
- entity('text_sensor','裝置MAC_Address','02:00:00:00:00:02'),
- ...['開始配對_Pair','下一個匹配_NextMatch','取消配對_CancelPair','重整紅外接收_RecoverReception',
-     '重新檢查通訊_RetryCommunication','重新啟動_Restart','開啟Matter配對_MatterPair',
-     '清除Matter家庭配對_ClearMatterFabrics'].map(name=>entity('button',name,''))
+ entity('text_sensor','Matter配對碼','MT:Y.K9042C00KA0648G00'),entity('text_sensor','Matter手動配對碼','3497-011-2332'),
+ ...['Pair','NextMatch','CancelPair','RecoverReception','RetryCommunication','Restart','MatterPair','ClearMatterFabrics'].map(n=>entity('button','操作_'+n,''))
 ];
+const observed=[{"id": "binary_sensor/連線狀態_Online", "domain": "binary_sensor", "name": "連線狀態_Online", "icon": "", "entity_category": 2, "value": true, "state": "ON"}, {"id": "binary_sensor/已配對_Paired", "domain": "binary_sensor", "name": "已配對_Paired", "icon": "", "entity_category": 0, "value": false, "state": "OFF"}, {"id": "binary_sensor/本次已同步_StateKnown", "domain": "binary_sensor", "name": "本次已同步_StateKnown", "icon": "", "entity_category": 0, "value": false, "state": "OFF"}, {"id": "sensor/室內溫度_Temperature", "domain": "sensor", "name": "室內溫度_Temperature", "icon": "mdi:thermometer", "entity_category": 0, "value": 25.46731, "state": "25.5 °C", "uom": "°C"}, {"id": "sensor/室內濕度_Humidity", "domain": "sensor", "name": "室內濕度_Humidity", "icon": "mdi:water-percent", "entity_category": 0, "value": 56.79469, "state": "56.8 %", "uom": "%"}, {"id": "sensor/WiFi訊號_RSSI", "domain": "sensor", "name": "WiFi訊號_RSSI", "icon": "", "entity_category": 2, "value": -54, "state": "-54 dBm", "uom": "dBm"}, {"id": "sensor/運作時間_Uptime", "domain": "sensor", "name": "運作時間_Uptime", "icon": "mdi:timer-outline", "entity_category": 2, "value": 2463.091, "state": "2463 s", "uom": "s"}, {"id": "button/重整紅外接收_RecoverReception", "domain": "button", "name": "重整紅外接收_RecoverReception", "icon": "", "entity_category": 0}, {"id": "button/重新檢查通訊_RetryCommunication", "domain": "button", "name": "重新檢查通訊_RetryCommunication", "icon": "", "entity_category": 0}, {"id": "button/開始配對_Pair", "domain": "button", "name": "開始配對_Pair", "icon": "", "entity_category": 0}, {"id": "button/下一個匹配_NextMatch", "domain": "button", "name": "下一個匹配_NextMatch", "icon": "", "entity_category": 0}, {"id": "button/取消配對_CancelPair", "domain": "button", "name": "取消配對_CancelPair", "icon": "", "entity_category": 0}, {"id": "button/重新啟動_Restart", "domain": "button", "name": "重新啟動_Restart", "icon": "mdi:restart", "entity_category": 1}, {"id": "text_sensor/Matter手動配對碼", "domain": "text_sensor", "name": "Matter手動配對碼", "icon": "mdi:key", "entity_category": 2, "value": "fixture", "state": "fixture"}, {"id": "text_sensor/Matter配對碼", "domain": "text_sensor", "name": "Matter配對碼", "icon": "mdi:qrcode", "entity_category": 2, "value": "fixture", "state": "fixture"}, {"id": "text_sensor/WiFi名稱_SSID", "domain": "text_sensor", "name": "WiFi名稱_SSID", "icon": "", "entity_category": 2, "value": "fixture", "state": "fixture"}, {"id": "text_sensor/WiFi基地台_BSSID", "domain": "text_sensor", "name": "WiFi基地台_BSSID", "icon": "", "entity_category": 2, "value": "fixture", "state": "fixture"}, {"id": "text_sensor/裝置MAC_Address", "domain": "text_sensor", "name": "裝置MAC_Address", "icon": "", "entity_category": 2, "value": "fixture", "state": "fixture"}, {"id": "text_sensor/IP位址_Address", "domain": "text_sensor", "name": "IP位址_Address", "icon": "", "entity_category": 2, "value": "fixture", "state": "fixture"}, {"id": "text_sensor/運作狀態_Status", "domain": "text_sensor", "name": "運作狀態_Status", "icon": "", "entity_category": 0, "value": "fixture", "state": "fixture"}, {"id": "text_sensor/候選序號_Match", "domain": "text_sensor", "name": "候選序號_Match", "icon": "", "entity_category": 0, "value": "fixture", "state": "fixture"}, {"id": "text_sensor/配對資料識別碼_PairingID", "domain": "text_sensor", "name": "配對資料識別碼_PairingID", "icon": "", "entity_category": 0, "value": "fixture", "state": "fixture"}, {"id": "text_sensor/碼庫版本_LibraryVersion", "domain": "text_sensor", "name": "碼庫版本_LibraryVersion", "icon": "", "entity_category": 0, "value": "fixture", "state": "fixture"}, {"id": "climate/空調_AC", "domain": "climate", "name": "空調_AC", "icon": "", "entity_category": 0, "modes": ["OFF", "COOL", "HEAT", "FAN_ONLY", "DRY", "AUTO"], "fan_modes": ["AUTO", "LOW", "MEDIUM", "HIGH"], "max_temp": "30", "min_temp": "16", "step": 1, "mode": "COOL", "fan_mode": "AUTO", "current_temperature": "25", "current_humidity": "57", "target_temperature": "27", "state": "27"}];
+for (const e of observed){
+  const suffix=e.name.includes('_')?e.name.split('_').pop():e.name;
+  const existing=fixtures.find(x=>x.domain===e.domain && (x.name===e.name||x.name.endsWith('_'+suffix)));
+  if(existing){existing.id=e.id;existing.name=e.name;}else fixtures.push(e);
+}
 fixtures.push(entity('text_sensor','米家模組狀態_MijiaStatus','已聯網'),entity('binary_sensor','米家模組最近有回覆_MijiaRecentResponse','ON',{value:true}),entity('button','米家模組開始配網_MijiaPair',''));
 fixtures.push(entity('text_sensor','米家串口診斷_MijiaDiagnostic','TX=5 RX=7 frames=1 accept=1 reject=0 outside=0 late=0 timeout=4'));
 let failSave=false;
@@ -71,7 +68,7 @@ const server=http.createServer((req,res)=>{
  if(['/', '/learn','/learn/'].includes(req.url)){res.setHeader('Content-Type','text/html');return res.end('<!doctype html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="/0.css"></head><body><esp-app></esp-app><script type="module" src="/0.js"></script></body></html>');}
  if(req.url==='/0.js'||req.url==='/0.css'){res.setHeader('Content-Type',req.url.endsWith('js')?'application/javascript':'text/css');return res.end(fs.readFileSync(root+(req.url.endsWith('js')?'/dashboard.bundle.js':'/dashboard.css')));}
  if(req.url==='/events'){res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache'});clients.push(res);for(const e of fixtures)res.write('event: state\ndata: '+JSON.stringify(e)+'\n\n');return;}
- if(req.url==='/provision/config'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({connected:true,local_url:'http://bc7215a-c3-000002.local/',aps:[{ssid:'Example Lab Wi-Fi',rssi:-52},{ssid:'<img src=x onerror=alert(1)>',rssi:-70}]}));}
+ if(req.url==='/provision/config'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({connected:true,local_url:'http://bc7215-gen2-aabbcc.local/',aps:[{ssid:'Home Wi-Fi',rssi:-52},{ssid:'<img src=x onerror=alert(1)>',rssi:-70}]}));}
 
  if(req.url==='/learned/config'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(config()));}
  if(req.url.startsWith('/learned/code?')){
@@ -114,8 +111,8 @@ const server=http.createServer((req,res)=>{
  await page.waitForFunction(()=>document.querySelector('#mijia-status').textContent==='已聯網');
  assert.equal(await page.locator('#mijia-response').textContent(),'有');
  assert((await page.locator('#mijia-diagnostic').textContent()).includes('RX=7'));
- emit(entity('text_sensor','米家串口診斷_MijiaDiagnostic','TX=8 RX=0 frames=0 accept=0 reject=0 outside=0 late=0 timeout=8 auto_pair=2'));
- await page.waitForFunction(()=>document.querySelector('#mijia-diagnostic').textContent.includes('auto_pair=2'));
+ emit(entity('text_sensor','米家串口診斷_MijiaDiagnostic','TX=8 RX=0 frames=0 accept=0 reject=0 outside=0 late=0 timeout=8'));
+ await page.waitForFunction(()=>document.querySelector('#mijia-diagnostic').textContent.includes('TX=8 RX=0'));
 
  emit(entity('switch','微信藍牙控制_WeChatBLE','OFF',{value:false}));
  await page.waitForSelector('#wc-open:enabled');
@@ -132,7 +129,6 @@ const server=http.createServer((req,res)=>{
  assert.equal(decodeURIComponent(requests.at(-1).url),'/switch/微信藍牙控制_WeChatBLE/turn_off');
  requests.splice(wcCount);
  console.log('PASS WeChat gate: confirm, cancel, enable, disable');
- await page.waitForFunction(()=>document.querySelector('#mijia').textContent.includes('自動重開配網'));
  let mijiaRequests=requests.length;
  page.once('dialog',d=>d.dismiss());await page.locator('[data-button="MijiaPair"]').click();
  assert.equal(requests.length,mijiaRequests);
@@ -146,8 +142,8 @@ const server=http.createServer((req,res)=>{
  console.log('PASS Mijia web: network vs recent UART response, confirmed pairing request, no unsolicited browser request');
  requests.splice(0);
 
- assert.equal(await page.locator('#local-address').getAttribute('href'),'http://bc7215a-c3-000002.local/');
- assert.equal(await page.locator('#network-address').textContent(),'192.0.2.10');
+ assert.equal(await page.locator('#local-address').getAttribute('href'),'http://bc7215-gen2-aabbcc.local/');
+ assert.equal(await page.locator('#network-address').textContent(),'192.0.2.143');
  emit(entity('text_sensor','Matter配對狀態_MatterStatus','已配對，新增家庭請使用原家庭 App 分享；配對紀錄 1 組'));
  await page.waitForFunction(()=>document.querySelector('#matter .qr-layout').hidden);
  assert.equal(await page.locator('#qr canvas').count(),0);assert(await page.locator('#copy-code').isDisabled());
@@ -159,7 +155,7 @@ const server=http.createServer((req,res)=>{
  emit(entity('text_sensor','Matter配對狀態_MatterStatus','已配對，新增家庭可手動開放15分鐘；配對紀錄 1 組'));
  await page.waitForFunction(()=>document.querySelector('#matter .qr-layout').hidden);
  assert(await page.locator('#matter-joined-note').isVisible());
- await page.locator('#matter').screenshot({path:output+'/BC7215A_已加入家庭.png'});
+ await page.locator('#matter').screenshot({path:output+'/BC7215A_v2.0.3_已加入家庭.png'});
  emit(entity('text_sensor','Matter配對狀態_MatterStatus','配對視窗已開啟（手動15分鐘）；配對紀錄 1 組'));
  await page.waitForSelector('#qr canvas');
  emit(entity('text_sensor','Matter配對狀態_MatterStatus','已配對，新增家庭可手動開放15分鐘；配對紀錄 2 組'));
@@ -205,16 +201,16 @@ const server=http.createServer((req,res)=>{
  await page.locator('#ssid').focus();
  assert.equal(await page.locator('#fan').inputValue(),'Low');
 
- await page.locator('#wifi-list').selectOption('Example Lab Wi-Fi');assert.equal(await page.locator('#ssid').inputValue(),'Example Lab Wi-Fi');
+ await page.locator('#wifi-list').selectOption('Home Wi-Fi');assert.equal(await page.locator('#ssid').inputValue(),'Home Wi-Fi');
  await page.locator('#psk').fill('test12345');await page.locator('#wifi-save').click();await page.waitForFunction(()=>document.querySelector('#wifi-message').textContent.includes('尚未確認成功'));
  const save=requests.find(r=>r.url==='/provision/save');assert(save.body.includes('psk=test12345'));assert.equal(save.headers['x-bc7215-request'],'1');assert(!save.url.includes('test12345'));assert.equal(await page.locator('#psk').inputValue(),'');
  failSave=true;await page.locator('#psk').fill('test12345');await page.locator('#wifi-save').click();await page.waitForFunction(()=>document.querySelector('#wifi-message').textContent.includes('未能確認'));
  assert.equal(await page.locator('#wifi-list img').count(),0);
  await page.locator('#psk').fill('');await page.evaluate(()=>document.querySelector('#wifi-message').textContent='');
  await page.evaluate(()=>document.querySelector('#toast').textContent='');
- await page.screenshot({path:output+'/BC7215A_控制頁預覽.png',fullPage:true});
- const canvas=await page.locator('#qr canvas').evaluate(c=>c.toDataURL());fs.writeFileSync(output+'/test-qr.png',Buffer.from(canvas.split(',')[1],'base64'));
- await page.setViewportSize({width:390,height:844});await page.screenshot({path:output+'/BC7215A_手機頁預覽.png',fullPage:true});
+ await page.screenshot({path:output+'/BC7215A_v2.0.3_控制頁預覽.png',fullPage:true});
+ const canvas=await page.locator('#qr canvas').evaluate(c=>c.toDataURL());fs.writeFileSync(output+'/v203_test_qr.png',Buffer.from(canvas.split(',')[1],'base64'));
+ await page.setViewportSize({width:390,height:844});await page.screenshot({path:output+'/BC7215A_v2.0.3_手機頁預覽.png',fullPage:true});
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 
  const learningLink=page.locator('#pairing a[href="/learn/"]');
@@ -303,7 +299,7 @@ async function verifyLearning(page){
  await waitText(page,'#learn-coverage',/1\s*[／/]\s*6/);
  assert(await page.locator('#learn-export').isDisabled());
  const compiler=path.resolve(__dirname,'../tools/build_factory_library.py');
- const python=process.env.BC7215_PYTHON||(process.platform==='win32'?'python':'python3');
+ const python=process.env.BC7215_PYTHON||'python';
  const partialPath=path.join(output,'synthetic-partial.json');
  const partialDownload=page.waitForEvent('download');
  await page.locator('#learn-export-samples').click();
@@ -363,7 +359,7 @@ async function verifyLearning(page){
   receiveFirst();
   await waitText(page,'#learn-live-status',/2\s*[／/]\s*2/);
   assert.equal(learnTargets.length,count+1);
-  if(count===2)await page.screenshot({path:output+'/BC7215A_學碼頁預覽.png',fullPage:true});
+  if(count===2)await page.screenshot({path:output+'/BC7215A_v2.0.3_學碼頁預覽.png',fullPage:true});
   completeLearn();savedSlots.add(slot);
  }
  await waitText(page,'#learn-coverage',/6\s*[／/]\s*6/);
