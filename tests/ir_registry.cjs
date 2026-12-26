@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),fs=require('fs'),path=require('path')
 const file=pathToFileURL(path.join(__dirname,'../tools/遙控器相容性資料庫.html')).href;
 const obs={power:1,mode:1,temperature:24,fan:0,bits:273,segments:1,recovered:true};
 const problem={result:'checksum',bits:272,segments:1,status:181,signature:53,count:3};
-const r={schema:'bc7215.ir-compat.v1',firmware:'2.2.16',brand:'樣機',model:'Demo-1',source:0,profile:'AABBCCDD',observations:[obs],issues:[problem]};
+const r={schema:'bc7215.ir-compat.v1',firmware:'2.2.17',brand:'樣機',model:'Demo-1',source:0,profile:'AABBCCDD',observations:[obs],issues:[problem]};
 const input=(data,name='sample.json')=>({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.BC7215_CHROME});

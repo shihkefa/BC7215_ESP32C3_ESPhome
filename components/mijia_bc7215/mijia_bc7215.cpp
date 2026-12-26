@@ -47,6 +47,7 @@ void MijiaBridge::migrate_wifi_() {
   // Keep the active record, then try verified release keys in descending order.
   // The version belongs to the source release, not to the running ESPHome build.
   constexpr uint32_t legacy_keys[] = {
+      fnv1a_hash_extend(0xd6de912aU, "2026.8.2"),  // Gen2 v2.2.16
       fnv1a_hash_extend(0x521637faU, "2026.8.2"),  // Gen2 v2.2.14 / T15
       fnv1a_hash_extend(0xfcef097cU, "2026.8.2"),  // Gen2 v2.2.12
       fnv1a_hash_extend(0x8dc009b2U, "2026.8.2"),  // Gen2 v2.2.11
@@ -60,8 +61,8 @@ void MijiaBridge::migrate_wifi_() {
       fnv1a_hash_extend(0x1682b3afU, "2026.8.2"),  // Gen2 v2.2.2 (incl. UART1/2, PAIR1/2)
       fnv1a_hash_extend(0x1cfea3edU, "2026.8.2"),  // v2.1.0
   };
-  static_assert(legacy_keys[0] == 1791338582U && legacy_keys[1] == 2591293992U && legacy_keys[2] == 96683774U && legacy_keys[3] == 3780508695U && legacy_keys[6] == 3177428479U &&
-                legacy_keys[7] == 2400743811U && legacy_keys[9] == 3536732734U && legacy_keys[10] == 2079540699U);
+  static_assert(legacy_keys[0] == 4136319878U && legacy_keys[1] == 1791338582U && legacy_keys[2] == 2591293992U && legacy_keys[3] == 96683774U && legacy_keys[4] == 3780508695U && legacy_keys[7] == 3177428479U &&
+                legacy_keys[8] == 2400743811U && legacy_keys[10] == 3536732734U && legacy_keys[11] == 2079540699U);
   const uint32_t current_key = wifi::global_wifi_component->has_sta() ? App.get_config_version_hash() : 88491487UL;
   auto current = global_preferences->make_preference<wifi::SavedWifiSettings>(current_key, true);
   for (const uint32_t legacy_key : legacy_keys) {

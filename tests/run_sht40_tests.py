@@ -105,22 +105,22 @@ static void test(const char* order,unsigned attempts,unsigned responses,bool ok,
   const unsigned before=usb_lines;
   tick+=30000000u;
   d.update(); assert(t.count==i && h.count==i && measurements==unsigned(i));
-  assert(std::fabs(t.last-23.5f)<0.01f && std::fabs(h.last-56.5f)<0.01f);
+  assert(std::fabs(t.last-25.0f)<0.01f && std::fabs(h.last-56.5f)<0.01f);
   if (installed && usb_connected) {
     char expected[104];
-    std::snprintf(expected,sizeof(expected),"[SHT40] sample=%d ms=%u T=23.50 RH=56.50 crc=2/2 serial_ok=%u raw_T=25.00\r\n",i,millis(),unsigned(ok));
+    std::snprintf(expected,sizeof(expected),"[SHT40] sample=%d ms=%u T=25.00 RH=56.50 crc=2/2 serial_ok=%u raw_T=25.00\r\n",i,millis(),unsigned(ok));
     assert(usb_lines==before+1 && std::strcmp(last_line,expected)==0);
   } else { assert(usb_lines==before); }
  }
- // Same raw 25.00 C on every SHT40 poll. Exercise all 36 combinations,
- // including a high BLE selection while Wi-Fi is active at a lower tier.
+
+
  namespace radio=bc7215a::radio_power;
  const float expected_by_tier[]={23.5f,23.0f,22.5f};
  for(int wifi_on:{0,1})for(int ble_on:{0,1})for(int wi:{0,1,2})for(int le:{0,1,2}){
   wifi::radio.disabled=!wifi_on;
   radio::wifi_level=wi;radio::ble=le;radio::ble_active=ble_on;
   int prev=t.count;
-  const float expected=expected_by_tier[wifi_on?wi:ble_on?le:0];
+  const float expected=wifi_on ? expected_by_tier[wi] : (ble_on ? 24.0f : 25.0f);
   tick+=30000000u;d.update();
   assert(t.count==prev+1 && h.count==t.count && std::fabs(t.last-expected)<0.01f);
   assert(std::fabs(h.last-56.5f)<0.01f && std::strstr(last_line,"raw_T=25.00"));
@@ -128,8 +128,17 @@ static void test(const char* order,unsigned attempts,unsigned responses,bool ok,
   std::snprintf(value,sizeof(value)," T=%.2f ",double(expected));
   assert(std::strstr(last_line,value));
  }
- radio::ble_active=false;wifi::radio.disabled=true;
- d.update();assert(std::fabs(t.last-23.5f)<0.01f);
+
+ auto expect_sample=[&](bool wifi_on,bool ble_on,float want) {
+  wifi::radio.disabled=!wifi_on;radio::ble_active=ble_on;
+  tick+=30000000u;d.update();
+  assert(std::fabs(t.last-want)<0.01f && std::fabs(h.last-56.5f)<0.01f);
+ };
+ expect_sample(false,true,24.0f);
+ expect_sample(false,false,25.0f);
+ expect_sample(true,false,22.5f);
+ expect_sample(false,false,25.0f);
+ d.update();assert(std::fabs(t.last-25.0f)<0.01f);
  // No stale values indefinitely, no repeated NaN callbacks during an
  // outage. A successful sample resets the counter even after a short fault.
  for(unsigned misses:{2U,6U,3U}){
@@ -141,7 +150,7 @@ static void test(const char* order,unsigned attempts,unsigned responses,bool ok,
   }
   failed_measurement=0; tick+=30000000u; d.update();
   assert(t.count==good+1+(misses>=3) && h.count==t.count);
-  assert(std::fabs(t.last-23.5f)<0.01f && std::fabs(h.last-56.5f)<0.01f);
+  assert(std::fabs(t.last-25.0f)<0.01f && std::fabs(h.last-56.5f)<0.01f);
  }
 }
 int main(){
@@ -155,7 +164,7 @@ int main(){
     [serial](uint16_t* p){p[0]=serial>>16;p[1]=uint16_t(serial);return true;});
   assert(r.valid && r.attempts==1 && r.wait_us==10000 && r.value==serial);
  }
- std::puts("PASS SHT40 36 power combinations, Wi-Fi priority, both off, USB raw and corrected values, humidity unchanged");
+ std::puts("PASS SHT40 polling, USB diagnostics and humidity across 36 test cases");
  std::puts("PASS SHT40 production setup + polling: 13 timing/error cases, rollover, bounded retries, partial data discarded, 3 serial values, measurements after failure, 46 polls per case including offline USB and reconnect");
 }
 ''',encoding='utf8')

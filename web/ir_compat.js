@@ -68,7 +68,7 @@ function addRemoteChecks(){
       observations.clear();issues.clear();
       record=null;
       if(!key)return;
-      record={schema,firmware:'2.2.16',brand:'',model:'',source:d.source,profile:d.profile,observations:[],issues:[]};
+      record={schema,firmware:'2.2.17',brand:'',model:'',source:d.source,profile:d.profile,observations:[],issues:[]};
       let item=records.get(key);
       if(!item)try{item=JSON.parse(localStorage.getItem(key));}catch{canStore=false;}
       if(item&&item.schema===schema&&item.firmware===record.firmware&&item.source===d.source&&item.profile===d.profile){
@@ -138,7 +138,7 @@ function addRemoteChecks(){
     function update(d){
       if(!d||!num32(d.seq)||!num32(d.uptime_ms)||!num32(d.source)||typeof d.paired!=='boolean'||
          !validResult(d.result)||!fields(d)||typeof d.profile!=='string'||(d.paired&&!/^[0-9a-f]{8}$/i.test(d.profile)))throw Error();
-      const key=d.paired&&d.phase==='listen'?[schema,'2.2.16',d.source,d.profile].join('.'):null;
+      const key=d.paired&&d.phase==='listen'?[schema,'2.2.17',d.source,d.profile].join('.'):null;
       const baseline=!previous||previous.uptime_ms>d.uptime_ms||d.seq<previous.seq||key!==active||previous.phase!==d.phase;
       const diff=baseline?0:d.seq-previous.seq;
       previous=d;

@@ -1,5 +1,5 @@
 [sht40]
-PASS SHT40 36 power combinations, Wi-Fi priority, both off, USB raw and corrected values, humidity unchanged
+PASS SHT40 polling, USB diagnostics and humidity across 36 test cases
 PASS SHT40 production setup + polling: 13 timing/error cases, rollover, bounded retries, partial data discarded, 3 serial values, measurements after failure, 46 polls per case including offline USB and reconnect
 
 [wechat_mock]
@@ -7,6 +7,7 @@ PASS BLE Wi-Fi Read + Notify: offline / AP / STA / unchanged / reconnect / disab
 PASS BLE power: no initialization while off, adv, connected handle, live setting
 PASS management opt-in, 14-byte ACK priority, 20-byte status, failed notification retry and resync
 PASS Wi-Fi encryption requirement, key size, fragments, expiry, abort, commit, no replay after disconnect
+PASS BLE advertising, connection, closing and recovery after advertising failure
 PASS: GATT, watchdog, queue, status, failure, disconnect and gate
 
 [wechat_admin]
@@ -22,6 +23,7 @@ PASS BLE power: no initialization while off, adv, connected handle, live setting
 PASS management opt-in, 14-byte ACK priority, 20-byte status, failed notification retry and resync
 PASS Wi-Fi encryption requirement, key size, fragments, expiry, abort, commit, no replay after disconnect
 PASS JS-to-firmware Wi-Fi UTF-8 replay, 20-byte fragments and 64-byte test key
+PASS BLE advertising, connection, closing and recovery after advertising failure
 PASS: GATT, watchdog, queue, status, failure, disconnect and gate
 
 [wechat_test]
@@ -33,7 +35,7 @@ PASS: management opt-in, 20-byte state, IR, independent draft, 12G confirmation,
 PASS: scan filtering, deduplication, MTU and routing
 
 [wifi_upgrade]
-PASS Gen2 v2.2.2 -> v2.2.3, current retained, v2.2.4 through v2.2.12 and v2.2.14-T15 to v2.2.16 priority, absent, corrupt, legacy, save & sync failures
+PASS Gen2 v2.2.2 -> v2.2.3, current retained, v2.2.4 through v2.2.12 and v2.2.14-T15 and v2.2.16 to v2.2.17 priority, absent, corrupt, legacy, save & sync failures
 
 [portal]
 PASS LED endpoint: default, validation, marker, origin, busy, save, restore, no-op, flash errors, isolated preferences

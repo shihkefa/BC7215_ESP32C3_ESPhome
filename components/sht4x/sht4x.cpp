@@ -132,9 +132,9 @@ void SHT4XComponent::update() {
     consecutive_misses_ = 0;
     this->status_clear_warning();
 
-    // Reuse each CRC-checked 30 s sample for an offline USB thermal trace.
+
     const float raw_temp = TEMPERATURE_OFFSET + TEMPERATURE_SPAN * static_cast<float>(buffer[0]) / RAW_MAX;
-    // Compensate once before fan-out. Never adjust humidity or AC setpoints.
+
     auto *network = wifi::global_wifi_component;
     const float temp = raw_temp + bc7215a::radio_power::temperature_offset_c(network && !network->is_disabled());
     const float rh = HUMIDITY_OFFSET + HUMIDITY_SPAN * static_cast<float>(buffer[1]) / RAW_MAX;

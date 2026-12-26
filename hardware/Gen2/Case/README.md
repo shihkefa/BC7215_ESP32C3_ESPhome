@@ -37,7 +37,7 @@
 
 ## 實測與調整
 
-建議先用同一塊板、相同供電和角度，兩次都保持 C3 的 Wi-Fi 與藍牙開關、發射功率及溫度補償一致，等讀值穩定後再比較。每次至少記錄 20 分鐘。比較兩種外殼最後 5 分鐘的「SHT40 減去旁邊溫度計」平均值，操作期間避免觸摸外殼。若讀值仍有趨勢，可延長量測再比較。
+建議先用同一塊板、相同供電和角度，兩次都保持 C3 的 Wi-Fi 與藍牙開關和發射功率一致，等讀值穩定後再比較。每次至少記錄 20 分鐘。比較兩種外殼最後 5 分鐘的「SHT40 減去旁邊溫度計」平均值，操作期間避免觸摸外殼。若讀值仍有趨勢，可延長量測再比較。
 
 編輯時將 [enclosure.scad](OpenSCAD/enclosure.scad) 和 [board-data.scad](OpenSCAD/board-data.scad) 放在同一資料夾。part 可選 layout、assembly、base、lid 或 usb-insert。esp_gap 和 sensor_gap 為名義間距。若實測封裝或模組高度有差異，請先改 sensor_h 或 board-data.scad 內第一個 radio_envelopes 項目的金屬罩高度，再重新核對。
 

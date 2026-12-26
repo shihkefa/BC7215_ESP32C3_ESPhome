@@ -63,7 +63,7 @@ function initLearningPage() {
         <label>風速<select id="learn-fan">${options(fans)}</select></label></div><div class="buttons"><button id="learn-start" disabled>重學或新增這一組</button></div></form>
       <div id="learn-slots"></div>
     </details>
-    <footer><span>BC7215A</span><span>Gen2 v2.2.16</span></footer></main><div id="toast" class="toast" role="status"></div>`;
+    <footer><span>BC7215A</span><span>Gen2 v2.2.17</span></footer></main><div id="toast" class="toast" role="status"></div>`;
 
   for (const [i, mode] of modes.entries()) {
     const box = document.createElement('div');
