@@ -7,8 +7,7 @@ const output=process.env.BC7215_TEST_OUTPUT || path.resolve(__dirname,'../.test-
 const requests=[], clients=[];
 const entity=(domain,name,state,extra={})=>({id:domain+'/'+name,domain,name,state,...extra});
 const fixtures=[
- entity('button','關閉微信藍牙_CloseWeChatBLE',''),
- entity('binary_sensor','微信藍牙控制_WeChatBLE','OFF',{value:false}),
+ entity('binary_sensor','微信藍牙控制_WeChatBLE','ON',{value:true}),
  entity('climate','空調_AC','25',{mode:'COOL',target_temperature:'25',current_temperature:'26.4',current_humidity:'58',fan_mode:'AUTO'}),
  entity('sensor','室內溫度_Temperature','26.4 °C',{value:26.4}),entity('sensor','室內濕度_Humidity','58 %',{value:58}),
  entity('binary_sensor','已配對_Paired','ON',{value:true}),entity('binary_sensor','本次已同步_StateKnown','ON',{value:true}),
@@ -141,20 +140,22 @@ const server=http.createServer((req,res)=>{
  emit(entity('binary_sensor','微信藍牙控制_WeChatBLE','OFF',{value:false}));
  await page.waitForSelector('#radio-wifi:enabled');
  const startCount=requests.length;
- assert.equal(await page.inputValue('#radio-wifi'),'0');assert.equal(await page.inputValue('#radio-ble'),'0');
+ assert.equal(await page.inputValue('#radio-wifi'),'0');
+ assert.equal(await page.locator('#radio-ble').count(),0);
+ assert.equal(await page.locator('#wc-power').textContent(),'固定低功率 · −6 dBm');
  assert(await page.locator('#radio-save').isDisabled());
- await page.selectOption('#radio-wifi','1');await page.selectOption('#radio-ble','2');
+ await page.selectOption('#radio-wifi','1');
  assert.equal(requests.length,startCount);
  await page.click('#radio-save');
- await page.waitForFunction(()=>document.querySelector('#radio-message').textContent.includes("已儲存功率"));
+ await page.waitForFunction(()=>document.querySelector('#radio-message').textContent.includes("已儲存 Wi-Fi 功率"));
  assert.equal(requests.length,startCount+1);assert.equal(requests.at(-1).url,'/radio/power');
- assert.equal(requests.at(-1).body,'wifi=1&ble=2');
+ assert.equal(requests.at(-1).body,'wifi=1&ble=0');
  await page.selectOption('#radio-wifi','2');await page.click('#radio-refresh');
  await page.waitForFunction(()=>document.querySelector('#radio-wifi').value==='1');
- assert.equal(await page.inputValue('#radio-ble'),'2');
- assert(await page.locator('#wc-close').isDisabled());
+ assert.equal(await page.locator('#wc-power').textContent(),'固定低功率 · −6 dBm');
+ assert.equal(await page.locator('#wechat button, #wechat select, #wechat input').count(),0);
  requests.splice(startCount);
- console.log('PASS Web radio power: default, changes, reload and no BLE activation');
+ console.log('PASS Web radio power: Wi-Fi default, changes, reload and BLE fixed at low power');
  const beforeLed=requests.length;
  await page.waitForSelector('#led-options:not([disabled])');
  const checked=()=>page.inputValue('#led-options input:checked');
@@ -171,7 +172,7 @@ const server=http.createServer((req,res)=>{
    assert.equal(requests.at(-1).body,'level='+n);
    assert.equal(await checked(),String(n));
    assert(await page.locator('#led-save').isDisabled());
-   assert.equal(await page.inputValue('#radio-wifi'),'1');assert.equal(await page.inputValue('#radio-ble'),'2');
+   assert.equal(await page.inputValue('#radio-wifi'),'1');assert.equal(await page.locator('#wc-power').textContent(),'固定低功率 · −6 dBm');
    if(n===0){
       await page.locator('#led-options input[value="10"]+span').click();await page.click('#led-refresh');
       await page.waitForFunction(()=>document.querySelector('#led-options input:checked').value==='0');
@@ -186,17 +187,17 @@ const server=http.createServer((req,res)=>{
  console.log('PASS LED browser: all levels, busy readback, failure, reload, isolated writes');
  const wcCount=requests.length;
  assert.equal(await page.locator('#wc-open').count(),0);
- assert(await page.locator('#wc-close').isDisabled());
+ assert.equal(await page.locator('#wc-close').count(),0);
+ assert.equal(await page.locator('#wc-hint').textContent(),'藍牙暫時無法使用');
+ assert.match(await page.locator('#wechat .hint').textContent(),/全天開啟.*附近任何手機.*無需按鍵/);
  assert((await page.locator('#wifi').innerText()).includes("SW2"));
  assert(!(await page.locator('#wifi').innerText()).includes("30 秒"));
  assert((await page.locator('body').innerText()).includes('SW2'));
  emit(entity('binary_sensor','微信藍牙控制_WeChatBLE','ON',{value:true}));
- await page.waitForSelector('#wc-close:enabled');
- await page.locator('#wc-close').click();
- await page.waitForTimeout(300);
- assert.equal(decodeURIComponent(requests.at(-1).url),'/button/關閉微信藍牙_CloseWeChatBLE/press');
- requests.splice(wcCount);
- console.log('PASS WeChat read-only state and close only, no remote start');
+ await page.waitForFunction(()=>document.querySelector('#wc-hint').textContent.includes('BCAC-'));
+ assert.equal(await page.locator('#wechat button, #wechat select, #wechat input').count(),0);
+ assert.equal(requests.length,wcCount);
+ console.log('PASS WeChat always on, read-only status, nearby pairing notice, no remote controls');
  let mijiaRequests=requests.length;
  page.once('dialog',d=>d.dismiss());await page.locator('[data-button="MijiaPair"]').click();
  assert.equal(requests.length,mijiaRequests);

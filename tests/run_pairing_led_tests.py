@@ -77,8 +77,8 @@ int main(){
  // Holding the smart key in isolation must not start STA, AP or Matter.
  event(two,true,100);event(two,true,9999);assert(!wechat_gate.state);
  event(two,true,1);event(two,false,200);rest();
- assert(!gen2_portal.n && wechat_gate.state && wechat_timeout.n==1 && !open_matter_from_pair_key.n);
- wechat_gate.publish_state(false);
+ assert(!gen2_portal.n && !wechat_gate.state && !wechat_timeout.n && !open_matter_from_pair_key.n);
+ assert(!wechat_gate.state);
  clicks(two,3);rest();assert(!gen2_portal.n);
  clicks(two,9);rest();clicks(two,11);rest();assert(!gen2_portal.n && !wechat_gate.state);
  clicks(two,10);rest();assert(gen2_portal.n==1 && !wechat_gate.state);
@@ -87,10 +87,10 @@ int main(){
  assert(a.holds==0 && a.next==1);event(one,true,1);assert(a.holds==1);
  event(one,true,18000);event(one,false,20);rest();assert(a.holds==1 && a.next==1);
  event(two,true,100);event(two,true,10000);
- assert(wechat_gate.state && open_matter_from_pair_key.n==1 && gen2_portal.n==1);
+ assert(!wechat_gate.state && open_matter_from_pair_key.n==1 && gen2_portal.n==1);
  event(two,false,9000);rest();assert(open_matter_from_pair_key.n==1);
  event(two,true,100);event(two,false,10000);
- assert(wechat_timeout.n==3 && open_matter_from_pair_key.n==2);
+ assert(wechat_timeout.n==0 && open_matter_from_pair_key.n==2);
  for(int i=0;i<10;++i){event(one,true,90);event(two,true,0);event(one,false,95);event(two,false,0);}
  rest();assert(a.pairs==2 && a.next==1 && gen2_portal.n==2);
  a.pairing=true;clicks(one,10);rest();assert(a.pairs==2);

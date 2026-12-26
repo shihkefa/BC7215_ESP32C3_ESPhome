@@ -47,6 +47,8 @@ void MijiaBridge::migrate_wifi_() {
   // Keep the active record, then try verified release keys in descending order.
   // The version belongs to the source release, not to the running ESPHome build.
   constexpr uint32_t legacy_keys[] = {
+      fnv1a_hash_extend(0x6c932427U, "2026.8.2"),  // Gen2 v2.2.19
+      fnv1a_hash_extend(0xf2ba4a74U, "2026.8.2"),  // Gen2 v2.2.18
       fnv1a_hash_extend(0x137aaee5U, "2026.8.2"),  // Gen2 v2.2.17
       fnv1a_hash_extend(0xd6de912aU, "2026.8.2"),  // Gen2 v2.2.16
       fnv1a_hash_extend(0x521637faU, "2026.8.2"),  // Gen2 v2.2.14 / T15
@@ -62,8 +64,8 @@ void MijiaBridge::migrate_wifi_() {
       fnv1a_hash_extend(0x1682b3afU, "2026.8.2"),  // Gen2 v2.2.2 (incl. UART1/2, PAIR1/2)
       fnv1a_hash_extend(0x1cfea3edU, "2026.8.2"),  // v2.1.0
   };
-  static_assert(legacy_keys[0] == 2660752497U && legacy_keys[1] == 4136319878U && legacy_keys[2] == 1791338582U && legacy_keys[3] == 2591293992U && legacy_keys[4] == 96683774U && legacy_keys[5] == 3780508695U && legacy_keys[8] == 3177428479U &&
-                legacy_keys[9] == 2400743811U && legacy_keys[11] == 3536732734U && legacy_keys[12] == 2079540699U);
+  static_assert(legacy_keys[0] == 1230285539U && legacy_keys[1] == 162263632U && legacy_keys[2] == 2660752497U && legacy_keys[3] == 4136319878U && legacy_keys[4] == 1791338582U && legacy_keys[5] == 2591293992U && legacy_keys[6] == 96683774U && legacy_keys[7] == 3780508695U && legacy_keys[10] == 3177428479U &&
+                legacy_keys[11] == 2400743811U && legacy_keys[13] == 3536732734U && legacy_keys[14] == 2079540699U);
   const uint32_t current_key = wifi::global_wifi_component->has_sta() ? App.get_config_version_hash() : 88491487UL;
   auto current = global_preferences->make_preference<wifi::SavedWifiSettings>(current_key, true);
   for (const uint32_t legacy_key : legacy_keys) {
@@ -115,6 +117,7 @@ void MijiaBridge::handle_reply_(const Reply &reply, uint32_t now) {
       publish_status_("已配網（收到米家控制）");
     }
     if (!control.empty() && climate_) {
+      ESP_LOGW(TAG, "12G RX mode=%d p=%d", control.mode, control.power);
       ESP_LOGI(TAG, "12G decoded request: power=%d mode=%d target=%.1f fan=%d",
                control.power, control.mode, control.target, control.fan);
       if (!climate_->request_external_control(control.power, control.mode, control.target, control.fan)) {
@@ -271,6 +274,7 @@ void MijiaBridge::poll_(uint32_t now) {
   if (!snapshot.known && settings.temperature >= 16 && settings.temperature <= 30) {
     snapshot.temperature = settings.temperature;
     snapshot.setpoint_only = true;
+    snapshot.partial_mode = settings.mode;
   }
   if (snapshot.known) {
     snapshot.power = settings.power; snapshot.temperature = settings.temperature;
@@ -291,6 +295,10 @@ void MijiaBridge::poll_(uint32_t now) {
   if (timeout_polls_ == 3) timeout_polls_ = 2; // Gate only on this poll's fresh reply.
   sent_at_ = millis(); waiting_ = true; followup_prefix_ = 0;
   last_rx_read_ = sent_at_; response_seen_ = false;
+  if (!tx_polls_ || !std::equal(frame.begin()+1, frame.begin()+5, last_tx_.begin()+1)) {
+    ESP_LOGW(TAG, "12G TX mode=%d wire=%u p=%u t=%u", decode_mode(frame[3]), unsigned(frame[3]),
+             unsigned(frame[1]), unsigned(frame[2]));
+  }
   last_tx_ = frame;
   ++tx_polls_;
   next_poll_ = sent_at_ + poll_interval_;

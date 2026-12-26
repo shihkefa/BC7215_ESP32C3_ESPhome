@@ -267,17 +267,13 @@
     "BC7215A · ESPHome + Matter + 米家 + BLE",
     "BC7215A · ESPHome + Matter + Mi Home + BLE"
   ],
-  "Gen2 v2.2.18 · 本機控制": [
-    "Gen2 v2.2.18 · 本地控制",
-    "Gen2 v2.2.18 · Local control"
+  "Gen2 v2.2.20 · 本機控制": [
+    "Gen2 v2.2.20 · 本地控制",
+    "Gen2 v2.2.20 · Local control"
   ],
   "微信小程式": [
     "微信小程序",
     "WeChat mini program"
-  ],
-  "關閉藍牙控制": [
-    "关闭蓝牙控制",
-    "Turn off Bluetooth control"
   ],
   "空調遙控器 · BC7215A": [
     "空调遥控器 · BC7215A",
@@ -1511,13 +1507,13 @@
     "开机时自动连接已保存的 Wi-Fi，断线后持续重试。首次配网或更换网络时，连按 SW2 十下开启配网热点，选择 2.4 GHz 网络。热点最多开启 15 分钟，若仍未配网，Wi-Fi 也会关闭。",
     "The device connects to saved Wi-Fi at startup and keeps retrying if disconnected. To set up or change networks, press SW2 10 times to open the hotspot and select a 2.4 GHz network. The hotspot stays on for up to 15 minutes. If no network is saved, Wi-Fi also turns off."
   ],
-  "長按機身 SW2 十秒，開啟微信藍牙 15 分鐘。附近手機可免密碼控制空調，請在可信環境使用。": [
-    "长按机身 SW2 十秒，开启微信蓝牙 15 分钟。附近手机可免密码控制空调，请在可信环境使用。",
-    "Hold SW2 on the device for 10 seconds to enable WeChat Bluetooth for 15 minutes. Nearby phones can control the AC without a password. Use only in a trusted place."
+  "藍牙暫時無法使用": [
+    "蓝牙暂时不可用",
+    "Bluetooth temporarily unavailable"
   ],
-  "關閉微信藍牙_CloseWeChatBLE": [
-    "关闭微信蓝牙_CloseWeChatBLE",
-    "Turn off WeChat Bluetooth_CloseWeChatBLE"
+  "藍牙全天開啟，附近任何手機都能發起配對，無需按鍵。請在可信環境使用。": [
+    "蓝牙全天开启，附近任何手机都能发起配对，无需按键。请在可信环境使用。",
+    "Bluetooth is always on. Any nearby phone can request pairing without pressing a button. Use only in a trusted location."
   ],
   "微信藍牙控制_WeChatBLE": [
     "微信蓝牙控制_WeChatBLE",
@@ -1533,19 +1529,19 @@
   ],
   "儲存功率": [
     "保存功率",
-    "Save power levels"
+    "Save Wi-Fi power"
   ],
-  "預設低功率。距離較遠或連線不穩時可調高。儲存功率不會啟用已關閉的功能。微信藍牙開機時預設關閉，米家 12G 不受影響。": [
-    "默认低功率。距离较远或连接不稳定时可调高。保存功率不会启用已关闭的功能。微信蓝牙开机时默认关闭，米家 12G 不受影响。",
-    "Low by default. Increase power for longer range or a weak signal. Saving leaves inactive radios off. WeChat Bluetooth is off at startup. The Mi Home 12G module is independent."
+  "Wi-Fi 預設為低功率。距離較遠或連線不穩時可調高，不影響微信藍牙或米家 12G。": [
+    "Wi-Fi 默认为低功率。距离较远或连接不稳定时可调高，不影响微信蓝牙或米家 12G。",
+    "Wi-Fi defaults to low power. Increase it for longer range or a weak signal. WeChat Bluetooth and Mi Home 12G are unaffected."
   ],
   "已儲存，無線功率尚未套用。請重啟後再檢查。": [
     "已保存，无线功率尚未生效。请重启后再检查。",
     "Settings saved. Power change failed. Restart and check again."
   ],
-  "已儲存功率。關閉中的功能將在下次開啟時套用。": [
-    "功率已保存。已关闭的功能将在下次开启时生效。",
-    "Saved. Inactive radios will use these settings the next time you enable them."
+  "已儲存 Wi-Fi 功率。": [
+    "已保存 Wi-Fi 功率。",
+    "Wi-Fi power saved."
   ],
   "無法確認儲存結果，請重新讀取功率。": [
     "无法确认保存结果，请重新读取功率。",
@@ -1567,17 +1563,9 @@
     "高 · 20 dBm",
     "High · 20 dBm"
   ],
-  "低 · −6 dBm": [
-    "低 · −6 dBm",
-    "Low · −6 dBm"
-  ],
-  "中 · 0 dBm": [
-    "中 · 0 dBm",
-    "Medium · 0 dBm"
-  ],
-  "高 · 9 dBm": [
-    "高 · 9 dBm",
-    "High · 9 dBm"
+  "固定低功率 · −6 dBm": [
+    "固定低功率 · −6 dBm",
+    "Fixed low power · −6 dBm"
   ],
   "LED 亮度": [
     "LED 亮度",

@@ -40,6 +40,10 @@ public:
   void maintain_commissioning_window();
   void refresh_commissioning_status();
   bool is_commissioning_window_open() const { return commissioning_window_open_; }
+  const char *ble_manual_code() const {
+    return this->commissioning_window_open_ && this->stack_started_ && !this->is_failed()
+        ? this->manual_pairing_code_.c_str() : "";
+  }
   bool has_committed_fabric() const { return has_committed_fabric_; }
 
 #ifdef USE_TEXT_SENSOR

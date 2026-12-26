@@ -1,4 +1,4 @@
-// Gen2 Air050: passive side/bottom supply for ESP, separate side feed and outlet for U6.
+// Gen2 AirLED: U6 supply on the LED-side wall. The diagonal runner stays on the cold side of the dam.
 // BC7215 Gen2 / Mijia 12G. Flat top and underside. 26 x 10.7 x 0.95 mm filters, close USB-C. Units mm. X goes right, +Y points to the front.
 // board-data.scad describes the Gen2 PCB, using its rear-left corner as origin.
 include <board-data.scad>
@@ -330,37 +330,54 @@ module slot_round(a,b,d,h){
     hull() for(p=[a,b]) translate(p) cylinder(d=d,h=h,$fn=28);
 }
 // Left wall. Four lower vents and four matching floor slots feed the radio.
-// The two high rearward vents belong only to the sensor feed.
+// The previous U6 inlet pair on the ESP wall is closed.
 module side_vent(y,lo,hi,d=1.50) {
     translate([x0-.2,0,0]) rotate([0,90,0])
         slot_round([-lo-d/2,y],[-hi+d/2,y],d,wall_t+.4);
 }
 esp_intakes=[19.58,21.80,24.02,26.24];
-sht_intakes=[44.50,46.90];
+// Side slot on the straight front face between the IR rail and the keyed partition.
+intake_x=16.52;
+intake_w=2.00;
+intake_z0=11.65; intake_z1=15.95;
+assert(intake_x-intake_w/2>x0+front_cham+corner_r*tan(22.5));
+assert(intake_x+intake_w/2<18.42-.85 && seam-intake_z1>=.6);
+module front_slot(){
+    translate([0,y1+.20,0]) rotate([90,0,0])
+        slot_round([intake_x,intake_z0+intake_w/2],[intake_x,intake_z1-intake_w/2],intake_w,wall_t+.50);
+}
 module case_air_cuts(){
     for(y=esp_intakes) {
         side_vent(y,4.2,13.8);
         translate([0,0,-.1]) slot_round([-4.60,y],[-.65,y],1.5,floor_t+.2);
     }
-    for(y=sht_intakes) side_vent(y,12.10,15.80);
+    front_slot();
     // Local ambient pocket below U6. No connection to the ESP manifold.
     sensor_local()for(x=[-1.04,1.04])translate([0,0,-.1])
         slot_round([x,-1.34],[x,1.34],1.32,floor_t+.20);
 }
-// Sensor supply is an enclosed elbow in the cap. It passes above U3 and
-// across the isolation wall, then drops BEHIND the sensor aperture.
+// The supply lands on the +Y half of the sensing pocket. The original
+// -Y drop now exhausts vertically. Both remain isolated down to sensor_lip.
 module sensor_local(){translate([vent_xy[0],vent_xy[1],0]) children();}
-module intake_plan(extra=0){
-    x=vent_xy[0]; y=vent_xy[1];
-    offset(delta=extra) polygon([
-        [side_x-.4,43.05],[1.5,43.05],[x+1.52,44.15],[x+1.52,y-1.10],
-        [x-1.52,y-1.10],[x-1.52,49.10],[x-2.70,47.57],[1.5,48.35],[side_x-.4,48.35]
-    ]);
-}
+// [X,Y,internal floor,radius]. The high run keeps U2 and D3 clear.
+// The narrow mouth stops 0.25 mm short of the inner face for vertical assembly.
+supply_path=[
+    [vent_xy[0],vent_xy[1]+1.56,14.90,1.31],
+    [vent_xy[0],60.26,14.90,1.49],
+    [14.84,67.33,14.90,1.49],
+    [16.15,68.74,14.90,1.30],
+    [intake_x,70.16,13.38,1.04],
+    [intake_x,72.38,11.25,1.04],
+    [intake_x,73.42,11.25,1.04]
+];
 module intake_run(extra=0){
+    module node(p){
+        translate([p[0],p[1],p[2]-extra])
+            cylinder(r=p[3]+extra,h=seam+.14-p[2]+extra,$fn=36);
+    }
     intersection(){
-        translate([0,0,11.65-extra])linear_extrude(height=seam-11.65+extra+.12)intake_plan(extra);
-        block(side_x-(extra>0?0:.2),12,40,60,10,seam+.3);
+        union()for(i=[0:len(supply_path)-2]) hull(){ node(supply_path[i]);node(supply_path[i+1]); }
+        block(4,18.48,55.60,y1-wall_t-(extra>0?wall_fit:.03),9.9,seam+.30);
     }
 }
 // Rounded U6 guard clears the D3 LED and C4. Its outer rim references the
@@ -372,7 +389,7 @@ module sensor_foot(r,back){
     }
 }
 module vent_skirt(){
-    intake_run(1.00);
+    intake_run(.88);
     sensor_local(){
         zbase=board_top+sensor_skirt_gap;
         translate([0,0,zbase])linear_extrude(height=10.60-zbase) sensor_foot(1.68,-2.80);
@@ -394,7 +411,9 @@ module sensor_void(){
             block(-1.155,1.155,-2.13,-1.10,10.59,10.63);
             block(-1.52,1.52,-3.45,-1.10,12.36,12.40);
         }
-        // Clear central sensor port. The outlet grows only above D3.
+        // New exhaust riser. Join the lower throat directly to both lid slots.
+        block(-1.52,1.52,-3.45,-1.10,12.36,seam+.1);
+        // Clear central sensor port. The fresh-air runner turns above D3.
         translate([0,0,sensor_lip-.06])linear_extrude(height=10.63-sensor_lip+.06)
           intersection(){circle(r=1.155);translate([-2,-.20])square([4,2]);}
         hull(){
@@ -407,8 +426,8 @@ module sensor_void(){
 }
 module vent_cut(){
     sensor_void();
-    sensor_local()for(x=[-.95,.95])
-        translate([0,0,seam-.08])slot_round([x,.29],[x,1.74],1.08,overall_z-seam+.16);
+    sensor_local()for(x=[-.92,.92])
+        translate([0,0,seam-.08])slot_round([x,-2.84],[x,-1.72],1.08,overall_z-seam+.16);
 }
 // A separate straight well for each indicator. The two red/green footprints
 // in the WIFI/IR wells illuminate the same removable frosted diffuser.
@@ -525,7 +544,7 @@ module end_keyways(){
 }
 module bottom_partition(){
     rib(floor_t-.10,board_bottom-wall_gap,wall_t-.12);
-    // The short overlap on the left passes below the sensor inlet.
+    // Retain the upper/lower overlap against the closed sidewall.
     block(x0+wall_t-.10,-.30,47.60,48.61,floor_t-.10,10.25);
     block(20.24,21.25,65.30,y1-wall_t+.10,floor_t-.10,15.75);
     sensor_local()translate([0,0,floor_t-.10])

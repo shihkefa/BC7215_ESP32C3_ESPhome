@@ -4,8 +4,9 @@
 namespace esphome::bc7215a::radio_power {
 // Index 0 is the conservative boot default. Only the main loop changes these.
 inline constexpr int8_t WIFI_DBM[] = {11, 15, 20};
-inline uint8_t wifi_level = 0, ble = 0;
-inline bool ble_active = false;  // Open advertising/connection window, not an idle initialized stack.
+inline uint8_t wifi_level = 0;
+inline constexpr uint8_t ble = 0;  // BLE is always low, including after a firmware upgrade.
+inline bool ble_active = false;  // Advertising or serving a connection.
 
 
 inline float temperature_offset_c(bool wifi_active) {

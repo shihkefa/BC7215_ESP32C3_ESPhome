@@ -22,7 +22,7 @@ esphome:
           esphome::bc7215a::wechat::admin_portal = id(gen2_portal);
           esphome::bc7215a::wechat::admin_mijia = id(mijia_controller);
           id(wechat_gate).publish_state(false);
-          ESP_LOGW("panel", "Gen2 2.2.18 boot: Wi-Fi=%s, AP=off, WeChat BLE=off (SW2 only)",
+          ESP_LOGW("panel", "Gen2 2.2.20 boot: Wi-Fi=%s, AP=off, WeChat BLE=always-low",
                    id(network_wifi).is_disabled() ? "off" : "saved-sta");
       # Continue normal setup offline. Start CHIP exactly once, after the first
       # successful STA connection, then publish the current IR and sensor state.
@@ -80,14 +80,16 @@ esp32:
       CONFIG_BT_NIMBLE_SECURITY_ENABLE: "y"
       CONFIG_BT_NIMBLE_SM_LEGACY: "n"
       CONFIG_BT_NIMBLE_SM_SC: "y"
-      CONFIG_BT_NIMBLE_SM_SC_ONLY: "1"
+      # No display or input for MITM confirmation. Require encrypted
+      # Secure Connections with 16-byte keys and no Legacy pairing.
+      CONFIG_BT_NIMBLE_SM_SC_ONLY: "0"
       CONFIG_BT_NIMBLE_SM_SC_DEBUG_KEYS: "n"
       CONFIG_BT_NIMBLE_LL_CFG_FEAT_LE_ENCRYPTION: "y"
       CONFIG_BT_NIMBLE_CRYPTO_STACK_MBEDTLS: "y"
       CONFIG_ESP_ERR_TO_NAME_LOOKUP: "n"
       CONFIG_COMPILER_SAVE_RESTORE_LIBCALLS: "y"
       CONFIG_COMPILER_OPTIMIZATION_CHECKS_SILENT: "y"
-      CONFIG_BT_NIMBLE_NVS_PERSIST: "n"
+      CONFIG_BT_NIMBLE_NVS_PERSIST: "y"
       CONFIG_BT_NIMBLE_MAX_CONNECTIONS: "1"
       # Single GATT peripheral. Leave contiguous RAM for HTTP, Matter and BLE.
       CONFIG_BT_NIMBLE_MSYS_1_BLOCK_COUNT: "6"
@@ -105,7 +107,7 @@ esp32:
       CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM: "12"
       CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM: "12"
       CONFIG_BT_NIMBLE_ENABLE_CONN_REATTEMPT: "n"
-      CONFIG_BT_NIMBLE_MAX_BONDS: "1"
+      CONFIG_BT_NIMBLE_MAX_BONDS: "3"
       CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT: "y"
       CONFIG_BT_NIMBLE_LOG_LEVEL_ERROR: "y"
       CONFIG_ESP_COEX_SW_COEXIST_ENABLE: "y"
@@ -296,16 +298,10 @@ interval:
   - interval: 100ms
     then:
       - lambda: |-
-          if (!id(ac_controller).wechat_tick(id(wechat_gate).state))
-            id(wechat_gate).publish_state(false);
+          const bool active = id(ac_controller).wechat_tick(true) && id(ac_controller).wechat_active();
+          if (id(wechat_gate).state != active) id(wechat_gate).publish_state(active);
 
 button:
-  - platform: template
-    name: 關閉微信藍牙_CloseWeChatBLE
-    entity_category: config
-    on_press:
-      - script.stop: wechat_timeout
-      - lambda: id(wechat_gate).publish_state(false);
   - platform: template
     name: 米家模組開始配網_MijiaPair
     entity_category: config
@@ -419,12 +415,3 @@ text_sensor:
       name: WiFi基地台_BSSID
     mac_address:
       name: 裝置MAC_Address
-
-script:
-  - id: wechat_timeout
-    mode: restart
-    then:
-      - delay: 15min
-      - lambda: |-
-          id(wechat_gate).publish_state(false);
-          ESP_LOGW("panel", "WeChat BLE window expired");

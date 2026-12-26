@@ -42,7 +42,7 @@ class Portal : public Component, public AsyncWebHandler {
   std::atomic<uint8_t> led_level_{gen2::DEFAULT_BRIGHTNESS};
   std::atomic<bool> saving_led_{false}, led_failed_{false};
   void power_tick_();
-  std::atomic<uint8_t> profile_{0}; // Wi-Fi level + 3 * BLE level.
+  std::atomic<uint8_t> profile_{0}; // Wi-Fi level; BLE is fixed at index 0.
   std::atomic<bool> saving_power_{false}, save_failed_{false}, wifi_tx_error_{false};
   bool last_sta_up_{false};
   bool logged_radios_{false};

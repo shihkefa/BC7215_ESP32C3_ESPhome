@@ -149,6 +149,7 @@ void BC7215AClimate::status_message_(const char *message) {
   if (status_) status_->publish_state(message);
 }
 void BC7215AClimate::fault_(const char *message) {
+  partial_mode_valid_ = false;
   phase_ = FAULT;
   pending_ = false;
   known_ = false;
@@ -190,6 +191,7 @@ void BC7215AClimate::log_diagnostics_() {
   stream_->log_trace(true);
 }
 void BC7215AClimate::begin_probe_() {
+  partial_mode_valid_ = false;
 #if defined(USE_ESP32) && defined(USE_ESP_IDF)
   if (!stream_->configure_cts(busy_->get_pin())) {
     fault_("UART CTS 設定失敗；請檢查通訊後重試");
@@ -246,6 +248,7 @@ void BC7215AClimate::recover_reception() {
   start_rx_recovery_();
 }
 void BC7215AClimate::start_rx_recovery_() {
+  partial_mode_valid_ = false;
   ac_->stopCapture();
   unsigned drained = 0;
   while (drained < 4096 && stream_->available() > 0) {
@@ -445,6 +448,7 @@ void BC7215AClimate::start_pairing() {
   pending_ = false;
   paired_ok_ = false;
   known_ = false;
+  partial_mode_valid_ = false;
   if (match_info_) match_info_->publish_state("配對中");
   if (pairing_id_) pairing_id_->publish_state("配對中");
   if (paired_) paired_->publish_state(false);
@@ -468,6 +472,7 @@ void BC7215AClimate::request_extra_() {
   status_message_(msg);
 }
 void BC7215AClimate::pair_complete_() {
+  partial_mode_valid_ = false;
   candidate_.magic = MAGIC;
   strncpy(candidate_.version, ac_->getLibVer(), sizeof(candidate_.version)-1);
   paired_ok_ = true;
@@ -545,6 +550,7 @@ void BC7215AClimate::panel_cancel_or_forget(bool selected_at_press) {
   candidate_count_ = 0;
   candidate_count_limited_ = false;
   rx_watch_ = explicit_off_ = pending_ = paired_ok_ = known_ = false;
+  partial_mode_valid_ = false;
   desired_ = current_;
   ac_->stopCapture();
   phase_ = UNPAIRED;
@@ -561,6 +567,7 @@ void BC7215AClimate::next_match() {
   if (rx_recovery_stage_) return;
   rx_watch_ = false;
   if (!ac_ || code_source_ || phase_ != LISTEN || !paired_ok_ || !valid_(candidate_.base)) return;
+  partial_mode_valid_ = false;
   ac_->stopCapture();
   // candidate_ is unchanged until a new match succeeds; avoid a 4,420-byte
   // copy on the ESPHome main task stack just to restore the failure path.
@@ -698,6 +705,7 @@ IRDiagnostics BC7215AClimate::ir_diagnostics() const {
 }
 
 void BC7215AClimate::begin_ir_event_() {
+  partial_mode_valid_ = false;
   const uint32_t seq = ir_event_.seq + 1;
   ir_event_ = IRDiagnostics{};
   ir_event_.seq = seq ? seq : 1;
@@ -821,6 +829,9 @@ void BC7215AClimate::process_received_() {
     ir_event_.fan = f>=0 && f<4 ? f : -1;
     ir_event_.power = (p==0 || p==1) ? p : -1;
     ir_event_.result = (p==0 || (p==1 && !partial_settings)) ? "ok" : "partial";
+    // Some remotes omit the fan code. Never fill that field from a previous
+    // command or treat an unknown/toggle power bit as an explicit ON.
+    partial_mode_valid_ = p == 1 && t >= 16 && t <= 30 && m >= 0 && m < 5 && f == -1;
     if (partial_settings) known_ = false;
     sync_remote_(p == 0);
     publish_settings_();
@@ -909,14 +920,17 @@ void BC7215AClimate::control(const climate::ClimateCall &call) {
 
 bool BC7215AClimate::read_external_state(Settings &out) const {
   std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
-  out.temperature = -1;
+  out.temperature = out.mode = -1;
   if (!paired_ok_ || phase_ == FAULT || phase_ == PROBE || phase_ == PROBE_WAKE ||
       phase_ == PROBE_TX_WAIT || phase_ == PAIR || phase_ == EXTRA || phase_ == LEARN) return false;
-  // The 12G reports a 0xff target as 255 C. Share only the displayed
-  // setpoint until a real IR frame or TX establishes the other fields.
+  // The 12G reports a 0xff target as 255 C. Keep sharing the displayed
+  // setpoint, but never export a default/restored mode as a decoded one.
   if (!known_) {
     if (current_.temperature >= 16 && current_.temperature <= 30)
       out.temperature = current_.temperature;
+    if (partial_mode_valid_ && phase_ == LISTEN && !code_source_ && !pending_ &&
+        current_.power && current_.mode == ir_event_.mode && out.temperature == ir_event_.temperature)
+      out.mode = ir_event_.mode;
     return false;
   }
   out = current_; // Last IR-derived state, never compressor telemetry.
@@ -1083,6 +1097,7 @@ int16_t BC7215AClimate::matter_target_temperature_centi() const {
 }
 
 void BC7215AClimate::begin_command_() {
+  partial_mode_valid_ = false;
   matter_command_debounce_ = false;
   if (!current_.power && !desired_.power && !explicit_off_) {
     current_=desired_; pending_=false; publish_settings_(); return;
@@ -1178,7 +1193,7 @@ void BC7215AClimate::loop() {
       driver_->setShutDown();
       phase_ = PROBE;
       since_ = millis();
-      ESP_LOGW(TAG, "Gen2 2.2.18 TX3 RX4 PROBE F7 00: writes=%lu, write-start delta=%lu us (software timing)",
+      ESP_LOGW(TAG, "Gen2 2.2.20 TX3 RX4 PROBE F7 00: writes=%lu, write-start delta=%lu us (software timing)",
                (unsigned long) (stream_->tx_count - probe_tx_start_),
                (unsigned long) stream_->write_delta_us);
       log_diagnostics_();
@@ -1188,7 +1203,7 @@ void BC7215AClimate::loop() {
   if (phase_==PROBE) {
     if (driver_->cmdCompleted()) {
       startup_probe_ = startup_retry_ = false;
-      ESP_LOGW(TAG, "Gen2 2.2.18 PROBE received 7A; RX bytes=%lu",
+      ESP_LOGW(TAG, "Gen2 2.2.20 PROBE received 7A; RX bytes=%lu",
                (unsigned long) (stream_->rx_count - probe_rx_start_));
       driver_->setRx(); delay(50); driver_->setTx();
       if (code_source_) {
@@ -1218,7 +1233,7 @@ void BC7215AClimate::loop() {
       const auto received = stream_->rx_count - probe_rx_start_;
       if (startup_probe_ && !startup_retry_ && received == 0 && !stream_->io_error && !driver_->io_error) {
         startup_retry_ = true;
-        ESP_LOGW(TAG, "Gen2 2.2.18 startup: no response, one delayed probe only");
+        ESP_LOGW(TAG, "Gen2 2.2.20 startup: no response, one delayed probe only");
         begin_probe_();
         return;
       }
@@ -1278,7 +1293,7 @@ void BC7215AClimate::loop() {
   service_rx_watch_();
 }
 void BC7215AClimate::dump_config() {
-  ESP_LOGCONFIG(TAG, "BC7215A Gen2 ESPHome v2.2.18 BLE + Matter; library %s", ac_ ? ac_->getLibVer() : "?");
+  ESP_LOGCONFIG(TAG, "BC7215A Gen2 ESPHome v2.2.20 BLE + Matter; library %s", ac_ ? ac_->getLibVer() : "?");
   LOG_PIN("  MOD: ", mod_); LOG_PIN("  BUSY: ", busy_);
   this->check_uart_settings(19200, 2, uart::UART_CONFIG_PARITY_NONE, 8);
 }

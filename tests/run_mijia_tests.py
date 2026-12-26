@@ -30,6 +30,15 @@ for name in ['mijia_bc7215.h','mijia_bc7215.cpp','protocol.h','wifi_migration.h'
     text = text.replace('#include "../bc7215a/bc7215a_climate.h"','#include "bc7215a_climate.h"')
     (b / 'mijia_bc7215' / name).write_text(text,encoding='utf-8')
 framework = (root/'tests/host_framework.h').read_text(encoding='utf-8')
+framework = framework.replace('#define ESP_LOGW(...) ((void)0)', '''inline std::vector<std::string> mode_logs;
+template<typename... Args> inline void mode_log(const char *format,Args... args) {
+  if(std::strncmp(format,"12G TX mode=",12) && std::strncmp(format,"12G RX mode=",12))return;
+  char line[96];
+  if constexpr(sizeof...(args)>0) std::snprintf(line,sizeof(line),format,args...);
+  else return;
+  mode_logs.emplace_back(line);
+}
+#define ESP_LOGW(tag,...) mode_log(__VA_ARGS__)''')
 framework = framework.replace('constexpr float AFTER_WIFI = 200;', 'constexpr float AFTER_WIFI = 200; constexpr float DATA = 600;')
 framework = framework.replace('enum class UARTFlushResult {UART_FLUSH_RESULT_SUCCESS};','enum class UARTFlushResult {UART_FLUSH_RESULT_SUCCESS, FAIL};')
 start = framework.index('struct UARTComponent {')

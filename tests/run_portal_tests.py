@@ -312,11 +312,11 @@ int main(){
    assert(!power.ble_set_power(2,0)&&power.ble_profile()==0);
    power.handleRequest(&q);assert(q.status==409);
    power.run_timeout("save_power");
-   assert(!m.enables&&m.output_power==15&&bc7215a::radio_power::wifi_level==1&&bc7215a::radio_power::ble==2&&tx_limit==-1&&PowerPref::writes==1);
+   assert(!m.enables&&m.output_power==15&&bc7215a::radio_power::wifi_level==1&&bc7215a::radio_power::ble==0&&tx_limit==-1&&PowerPref::writes==1);
    power.handleRequest(&q);power.run_timeout("save_power");assert(PowerPref::writes==1);
-   m.output_power=0;bc7215a::radio_power::wifi_level=0;bc7215a::radio_power::ble=0;
+   m.output_power=0;bc7215a::radio_power::wifi_level=0;PowerPref::saved=0x52500107u; // Legacy high BLE, medium Wi-Fi
    bc7215a_web::Portal reboot(&base,&server);reboot.setup();
-   assert(!m.enables&&m.output_power==15&&bc7215a::radio_power::wifi_level==1&&bc7215a::radio_power::ble==2);
+   assert(!m.enables&&m.output_power==15&&bc7215a::radio_power::wifi_level==1&&bc7215a::radio_power::ble==0&&reboot.ble_profile()==1);
    m.state_=wifi::WIFI_COMPONENT_STATE_CONNECTED;reboot.ap_tick();assert(tx_limit==60);
    q.args["wifi"]="2";q.args["ble"]="0";reboot.handleRequest(&q);reboot.run_timeout("save_power");
    assert(m.output_power==20&&bc7215a::radio_power::wifi_level==2&&tx_limit==80&&bc7215a::radio_power::ble==0);
@@ -325,7 +325,7 @@ int main(){
    preferences=Preferences{};PowerPref::saved=0xffffffff;
    bc7215a_web::Portal corrupt(&base,&server);corrupt.setup();
    assert(m.output_power==11&&bc7215a::radio_power::ble==0);
-   std::cout<<"PASS radio: default low, separate settings, restore, already-off radios, busy, invalid, origin, failure and corrupt preference\n";
+   std::cout<<"PASS radio: fixed low BLE, independent Wi-Fi, legacy restore, already-off radios, busy, invalid, origin, failure and corrupt preference\n";
  }
  wifi::WiFiComponent network;wifi::global_wifi_component=&network;
  network.set_sta({"Old Wi-Fi","original"});
@@ -363,9 +363,9 @@ int main(){
    bc7215a_web::Portal p(&base,&server);reset_sta(nullptr);p.setup();network.setup();
    assert(!p.ble_set_brightness(9)&&!p.ble_set_power(3,0)&&!p.ble_set_power(1,255));
    for (auto value:{0,10,25,50,100}) assert(p.ble_set_brightness(value)&&p.led_brightness()==value);
-   for (int i=0;i<9;i++) assert(p.ble_set_power(i%3,i/3)&&p.ble_profile()==i);
+   for (int i=0;i<9;i++) assert(p.ble_set_power(i%3,i/3)&&p.ble_profile()==i%3&&bc7215a::radio_power::ble==0);
    preferences.fail=true;
-   assert(!p.ble_set_brightness(25)&&!p.ble_set_power(0,2)&&p.led_brightness()==100&&p.ble_profile()==8);
+   assert(!p.ble_set_brightness(25)&&!p.ble_set_power(0,2)&&p.led_brightness()==100&&p.ble_profile()==2);
    preferences.fail=false;
    assert(p.ble_set_brightness(25)&&p.ble_set_power(0,0));
    assert(!network.enables&&p.ble_wifi_status()==0);

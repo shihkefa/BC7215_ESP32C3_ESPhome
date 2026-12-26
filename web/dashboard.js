@@ -15,7 +15,7 @@ app.innerHTML = `<main>
  <section id="wifi" class="card"><div class="card-head"><h3>Wi-Fi 連線</h3><span class="index">NETWORK</span></div><p class="hint">已儲存的 Wi-Fi 會在開機時自動連線，斷線後持續重試。首次配網或更換網路時，連按 SW2 十下開啟配網熱點，選擇 2.4 GHz 網路。熱點最長開放 15 分鐘，若仍未配網，Wi-Fi 也會關閉。</p><form id="wifi-form"><label for="wifi-list">找到的網路</label><div class="field-row"><select id="wifi-list"><option value="">讀取網路清單…</option></select><button id="wifi-refresh" type="button">重新讀取</button></div><label for="ssid">Wi-Fi 名稱</label><input id="ssid" name="ssid" autocomplete="off" placeholder="輸入完整的 Wi-Fi 名稱" required maxlength="32"><label for="psk">Wi-Fi 密碼</label><div class="field-row"><input id="psk" name="psk" type="password" autocomplete="new-password" placeholder="輸入密碼；開放網路可留空" maxlength="64"><button id="show-password" type="button" aria-label="顯示密碼">顯示</button></div><div class="buttons"><button class="primary" id="wifi-save" type="submit">儲存並連線</button></div><div id="wifi-message" class="form-message" role="status"></div></form><p class="hint">更換網路時頁面可能暫時離線。連線完成後，請使用裝置的新 IP 開啟此頁。</p></section>
  <section id="matter" class="card"><div class="card-head"><h3>加入 Matter 家庭</h3><span class="index">CONNECTED HOME</span></div><div id="matter-status" class="status-box" role="status">讀取配對視窗狀態…</div><div class="buttons"><button data-button="MatterPair" disabled>開放配對 15 分鐘</button><button class="danger" data-button="ClearMatterFabrics" disabled>清除 Matter 家庭配對</button></div><p id="matter-joined-note" class="hint" hidden>已加入家庭，配對碼已隱藏。需要新增家庭時，按「開放配對 15 分鐘」，或從原家庭 App 分享。</p><div class="matter-content qr-layout" hidden><div id="qr" class="qr-wrap" aria-label="Matter 配對 QR 碼">等待配對碼</div><div class="matter-copy"><h4>掃描即可開始配對</h4><p>尚未加入家庭時會自動開放配對。先讓裝置與家庭中樞連上同一網路，再從支援 Matter 的 App 加入裝置。</p><div class="label">手動配對碼</div><div id="manual-code" class="manual-code">—</div><button id="copy-code" disabled>複製配對碼</button></div></div><details class="qr-extra" hidden><summary>查看 QR 碼內容</summary><code id="qr-text">等待裝置提供</code></details><p class="footnote">空調包含風速調整能力；App 是否顯示控制項目取決於平台支援。QR 碼於此頁離線產生。</p></section><section id="mijia" class="card"><div class="card-head"><h3>米家 12G 模組</h3><span class="index">MIJIA · BLE MESH</span></div><div id="mijia-status" class="status-box" role="status">等待模組狀態…</div><details><summary>串口診斷</summary><p id="mijia-diagnostic" class="hint" style="overflow-wrap:anywhere">等待診斷資料…</p></details><div class="detail-line"><span>最近 30 秒有有效串口回覆</span><strong id="mijia-response">—</strong></div><div class="buttons"><button data-button="MijiaPair" disabled>米家模組開始配網</button></div><p class="hint">顯示「待配網」時，可用米家 App 新增裝置。未入網的 12G 模組連續回報配網逾時後，控制器會自動重開配網。已加入家庭時，請勿按上方按鈕。</p><p class="footnote">串口安靜不代表米家離線。控制設定共用；紅外無法確認冷氣實際執行。此介面提供開關、模式、溫度與風速。</p></section></div>
  <details class="advanced"><summary>裝置資訊與維護</summary><div id="diagnostics" class="diagnostics"></div><h4>裝置實體與維護</h4><div id="all-entities" class="diagnostics"></div><div class="diag-actions"><button data-button="RecoverReception" disabled>重整紅外接收</button><button data-button="RetryCommunication" disabled>重新檢查通訊</button><button data-button="Restart" disabled>重新啟動</button></div></details>
- <footer><span>BC7215A · ESPHome + Matter + 米家 + BLE</span><span>Gen2 v2.2.18 · 本機控制</span></footer></main><div id="toast" class="toast" role="status"></div>`;
+ <footer><span>BC7215A · ESPHome + Matter + 米家 + BLE</span><span>Gen2 v2.2.20 · 本機控制</span></footer></main><div id="toast" class="toast" role="status"></div>`;
 const $ = s => document.querySelector(s);
 const entities = new Map();
 let connected = false, lastQR = '', toastTimer, pendingTemperature = null;
@@ -57,16 +57,18 @@ document.querySelectorAll('[data-button]').forEach(btn=>btn.onclick=async()=>{
 });
 function setConnection(value){connected=value;UI.put($('#connection'),value?'裝置已連線':'連線中斷');$('#connection').classList.toggle('offline',!value);document.body.classList.toggle('is-offline',!value);render();}
 const wechatCard=document.createElement('section');
-wechatCard.className='card';
-wechatCard.innerHTML='<div class="card-head"><h3>微信小程式</h3><span class="index">BLE</span></div><p class="hint">長按機身 SW2 十秒，開啟微信藍牙 15 分鐘。附近手機可免密碼控制空調，請在可信環境使用。</p><div class="buttons"><button id="wc-close" disabled>關閉藍牙控制</button></div><p id="wc-hint" role="status"></p>';
+wechatCard.className='card';wechatCard.id='wechat';
+wechatCard.innerHTML='<div class="card-head"><h3>微信小程式</h3><span class="index">BLE</span></div>'+
+  '<p id="wc-hint" role="status"></p>'+
+  '<div class="detail-line"><span>微信藍牙</span><strong id="wc-power">固定低功率 · −6 dBm</strong></div>'+
+  '<p class="hint">藍牙全天開啟，附近任何手機都能發起配對，無需按鍵。請在可信環境使用。</p>';
 $('#matter').before(wechatCard);
 const powerCard=document.createElement('section');
 powerCard.className='card radio-card';powerCard.id='radio';
 powerCard.innerHTML='<div class="card-head"><h3>無線發射功率</h3><span class="index">TX POWER</span></div>'+
   '<form id="radio-form"><div class="radio-grid">'+
   '<label>Wi-Fi<select id="radio-wifi" disabled><option value="0">低 · 11 dBm</option><option value="1">中 · 15 dBm</option><option value="2">高 · 20 dBm</option></select></label>'+
-  '<label>微信藍牙<select id="radio-ble" disabled><option value="0">低 · −6 dBm</option><option value="1">中 · 0 dBm</option><option value="2">高 · 9 dBm</option></select></label></div>'+
-  '<p class="hint">預設低功率。距離較遠或連線不穩時可調高。儲存功率不會啟用已關閉的功能。微信藍牙開機時預設關閉，米家 12G 不受影響。</p>'+
+  '</div><p class="hint">Wi-Fi 預設為低功率。距離較遠或連線不穩時可調高，不影響微信藍牙或米家 12G。</p>'+
   '<div class="buttons"><button type="submit" class="primary" id="radio-save" disabled>儲存功率</button><button type="button" id="radio-refresh">重新讀取</button></div>'+
   '<p id="radio-message" role="status" aria-live="polite"></p></form>';
 wechatCard.after(powerCard);
@@ -82,22 +84,22 @@ powerCard.after(ledCard);
 const initRemoteChecks=addRemoteChecks();
 UI.mount();
 initRemoteChecks();
-let powerBusy=false, powerReady=false, savedWifi='', savedBLE='';
+let powerBusy=false, powerReady=false, savedWifi='';
 function powerControls(){
   const disabled=powerBusy||!powerReady;
-  $('#radio-wifi').disabled=$('#radio-ble').disabled=disabled;
+  $('#radio-wifi').disabled=disabled;
   $('#radio-refresh').disabled=powerBusy;
-  $('#radio-save').disabled=disabled||!connected||($('#radio-wifi').value===savedWifi&&$('#radio-ble').value===savedBLE);
+  $('#radio-save').disabled=disabled||!connected||$('#radio-wifi').value===savedWifi;
 }
 async function readPower(save=false){
   if(powerBusy)return;
-  const wifi=$('#radio-wifi').value,ble=$('#radio-ble').value;
+  const wifi=$('#radio-wifi').value;
   const msg=$('#radio-message');
   powerBusy=true; powerControls();
   UI.put(msg,save?'正在儲存…':'');
   try{
     if(save){
-      const res=await fetch('/radio/power',{method:'POST',headers:{'X-BC7215-Request':'1','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({wifi,ble}),signal:AbortSignal.timeout(5000)});
+      const res=await fetch('/radio/power',{method:'POST',headers:{'X-BC7215-Request':'1','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({wifi,ble:'0'}),signal:AbortSignal.timeout(5000)});
       if(!res.ok||!(await res.json()).accepted)throw Error();
     }
     for(let i=0;i<8;i++){
@@ -106,12 +108,11 @@ async function readPower(save=false){
       if(!response.ok)throw Error();
       const p=await response.json();
       if(p.busy)continue;
-      if(![0,1,2].includes(p.wifi)||![0,1,2].includes(p.ble))throw Error();
-      if(save&&(p.error||String(p.wifi)!==wifi||String(p.ble)!==ble))throw Error();
+      if(![0,1,2].includes(p.wifi)||p.ble!==0)throw Error();
+      if(save&&(p.error||String(p.wifi)!==wifi))throw Error();
       savedWifi=$('#radio-wifi').value=String(p.wifi);
-      savedBLE=$('#radio-ble').value=String(p.ble);
       powerReady=true;
-      UI.put(msg,p.apply_error?'已儲存，無線功率尚未套用。請重啟後再檢查。':save?'已儲存功率。關閉中的功能將在下次開啟時套用。':'');
+      UI.put(msg,p.apply_error?'已儲存，無線功率尚未套用。請重啟後再檢查。':save?'已儲存 Wi-Fi 功率。':'');
       return;
     }
     throw Error();
@@ -164,12 +165,10 @@ $('#led-refresh').onclick=()=>readLed();
 $('#led-form').onchange=()=>{UI.put($('#led-message'),'');ledControls();};
 $('#led-form').onsubmit=e=>{e.preventDefault();if(!$('#led-save').disabled)readLed(true);};
 readLed();
-$('#wc-close').onclick=()=>send(find('CloseWeChatBLE','button'),'press');
 function render(){
   powerControls();ledControls();
   const wc=find('WeChatBLE','binary_sensor'), active=enabled('WeChatBLE');
-  $('#wc-close').disabled=!connected||!wc||!active||!find('CloseWeChatBLE','button');
-  UI.put($('#wc-hint'),!connected||!wc?'等待裝置狀態':active?'開放中，請搜尋 BCAC- 開頭的主機':'已關閉');
+  UI.put($('#wc-hint'),!connected||!wc?'等待裝置狀態':active?'開放中，請搜尋 BCAC- 開頭的主機':'藍牙暫時無法使用');
   const c=climate(),paired=enabled('Paired'),status=textValue('Status');
   $('#temperature').textContent=numeric(find('Temperature','sensor')?.value??c?.current_temperature);
   $('#humidity').textContent=numeric(find('Humidity','sensor')?.value??c?.current_humidity);

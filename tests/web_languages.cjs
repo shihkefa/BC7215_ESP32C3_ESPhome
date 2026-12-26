@@ -51,6 +51,9 @@ module.exports=async function checkLanguages({browser,emit,entity,fixtures,serve
  const code=await get('manual-code');
  await page.waitForSelector('#led-options:not([disabled])');
  assert.equal(await get('led-save'),'保存亮度');
+ assert.equal(await get('wc-power'),'固定低功率 · −6 dBm');
+ assert.match(await get('wechat'),/全天开启.*附近任何手机.*无需按键/);
+ assert.match(await get('wc-hint'),/BCAC-/);
  await size('dashboard-sc');
  await page.locator('#led-options input[value="10"]+span').click();
  const before=requests.length;
@@ -59,6 +62,9 @@ module.exports=async function checkLanguages({browser,emit,entity,fixtures,serve
  await by('show-password').click();
  await change('en');
  assert.equal(await get('led-save'),'Save brightness');
+ assert.equal(await get('wc-power'),'Fixed low power · −6 dBm');
+ assert.match(await get('wechat'),/always on.*nearby phone.*without pressing a button/);
+ assert.equal(await page.locator('#wechat button, #wechat select, #radio-ble').count(),0);
  assert.equal(await page.inputValue('#led-options input:checked'),'10');
  await page.locator('#led').screenshot({path:path.join(output,'led-mobile-en.png')});
  assert.equal(await get('manual-code'),code);

@@ -251,7 +251,54 @@ static void check_ambient_cadence() {
   assert(ir_count==0);
   std::cout<<"PASS ambient: 62 polls, 1 s repeat, 30 s samples, integer rounding and no IR\n";
 }
+static void check_partial_mode() {
+  for (auto [mode,wire]:std::initializer_list<std::pair<int,int>>{{1,1},{2,8},{0,5},{3,2},{4,4}}) {
+    BridgeFixture x;
+    x.c.current_={28,mode==2?1:2,3,true};  // Previous setting must not supply fan, mode or power.
+    x.sample(0,25,mode,-1,1);
+    assert(!x.c.known_ && !x.c.pending_ && !std::strcmp(x.c.last_ir_event().result,"partial"));
+    x.poll();
+    auto &f=x.bridge.last_tx_;
+    assert(f[1]==0xff && f[2]==25 && f[3]==wire && f[4]==0xff && f[9]==add8(f.data(),9));
+    x.sample(0,24,mode,2,1);x.poll();
+    assert(x.c.known_ && f[1]==1 && f[2]==24 && f[3]==wire && f[4]==3 && !ir_count);
+  }
+  for (int reason=0;reason<12;++reason) {
+    BridgeFixture x;
+    x.sample(0,25,2,-1,1);
+    assert(x.c.partial_mode_valid_);
+    switch(reason) {
+      case 0: x.sample(0,25,1,-1,0);break;
+      case 1: x.sample(0,25,1,-1,2);break;
+      case 2: x.sample(0,25,1,-1,-1);break;
+      case 3: x.sample(0,25,-1,-1,1);break;
+      case 4: x.sample(0,31,1,-1,1);break;
+      case 5: x.sample(0,25,1,5,1);break;
+      case 6: parse_ok=false;x.sample(0,25,1,-1,1);parse_ok=true;break;
+      case 7: x.c.start_pairing();x.c.cancel_pairing();break;
+      case 8: assert(x.c.start_learning(1,24,1,true));break;
+      case 9: x.c.restore_code_source_();break;
+      case 10: x.c.fault_("test");break;
+      case 11: x.c.recover_reception();break;
+    }
+    assert(!x.c.partial_mode_valid_ && !x.c.known_ && !x.c.pending_ && !ir_count);
+    Settings out;assert(!x.c.read_external_state(out) && out.mode==-1);
+    if(reason!=11){x.poll();assert(x.bridge.last_tx_[3]==0xff && !ir_count);}
+  }
+  {BridgeFixture x;mode_logs.clear();x.sample(0,25,2,-1,1);x.poll();
+   assert(mode_logs.size()==1 && mode_logs.back()=="12G TX mode=2 wire=8 p=255 t=25");
+   x.c.current_temperature=19;x.poll();assert(mode_logs.size()==1);
+   x.sample(0,25,1,-1,1);x.mbus.flush_result=uart::UARTFlushResult::FAIL;
+   test_time+=1000;x.bridge.loop();assert(mode_logs.size()==1 && x.bridge.last_tx_[3]==8);
+   x.mbus.flush_result=uart::UARTFlushResult::UART_FLUSH_RESULT_SUCCESS;x.poll();
+   assert(mode_logs.size()==2 && mode_logs.back()=="12G TX mode=1 wire=1 p=255 t=25");
+   x.reply(packet({1,0xff,0xff,0xff,0xff,0xff}));assert(mode_logs.size()==2);
+   x.poll();x.reply(packet({1,1,26,8,3,0xff}));
+   assert(mode_logs.size()==3 && mode_logs.back()=="12G RX mode=2 p=1" && !ir_count);}
+  std::cout<<"PASS 12G same-frame mode with missing fan only, state invalidation, no IR, successful TX changes and valid RX diagnostics\n";
+}
 int main() {
+  check_partial_mode();
   check_ambient_cadence();
   check_provisioning_memory();
   check_auto_pairing();

@@ -89,6 +89,7 @@ struct BC7215AClimate {
  Pin mod{0},busy{1};Pin*mod_=&mod;Pin*busy_=&busy;
  Sensor paired,known;Sensor*paired_=&paired;Sensor*known_sensor_=&known;
  bool pending_=false,known_=false,paired_ok_=false,error=false,restore=false;
+ bool partial_mode_valid_=false;
  bool matter_command_debounce_=false;uint32_t matter_command_since_=0;
  bool external_uart_window_=false;uint32_t external_uart_since_=0;
  void recover_failed_tx_(const char*){assert(false && "TX recovery is tested in the full component suite");}

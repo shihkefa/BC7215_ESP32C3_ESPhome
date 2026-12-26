@@ -112,8 +112,6 @@ static void test(const char* order,unsigned attempts,unsigned responses,bool ok,
     assert(usb_lines==before+1 && std::strncmp(last_line,expected,std::strlen(expected))==0);
   } else { assert(usb_lines==before); }
  }
-
-
  // No stale values indefinitely, no repeated NaN callbacks during an
  // outage. A successful sample resets the counter even after a short fault.
  for(unsigned misses:{2U,6U,3U}){

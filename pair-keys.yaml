@@ -51,8 +51,6 @@ interval:
                 id(gen2_portal).request_manual_ap();
                 break;
               case gen2::Gesture::HOLD:
-                id(wechat_gate).publish_state(true);
-                id(wechat_timeout).execute();
                 if (!id(network_wifi).is_disabled()) id(open_matter_from_pair_key).execute();
                 break;
               default: break;

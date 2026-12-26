@@ -116,6 +116,7 @@ class BC7215AClimate : public Component, public climate::Climate, public uart::U
   void loop() override;
   void dump_config() override;
   bool wechat_tick(bool enabled);
+  bool wechat_active() const;
   float get_setup_priority() const override { return setup_priority::AFTER_WIFI; }
   void set_mod_pin(InternalGPIOPin *pin) { mod_ = pin; }
   void set_busy_pin(InternalGPIOPin *pin) { busy_ = pin; }
@@ -139,6 +140,7 @@ class BC7215AClimate : public Component, public climate::Climate, public uart::U
   int16_t matter_target_temperature_centi() const;
   // All bridges use the same desired/active queue; no bridge transmits IR directly.
   bool request_external_control(int power, int mode, float temperature, int fan);
+  // On false only nonnegative temperature/mode can be shared with 12G.
   bool read_external_state(Settings &out) const;
   bool begin_external_uart_window();
   void end_external_uart_window() { external_uart_window_ = false; }
@@ -193,6 +195,7 @@ class BC7215AClimate : public Component, public climate::Climate, public uart::U
   void received_learning_();
   void received_learned_();
   IRDiagnostics ir_event_{};
+  bool partial_mode_valid_{false};  // Same-frame mode for 12G only. Never marks AC state known.
   void process_received_();
   void begin_ir_event_();
   bool try_factory_pairing_(const Capture &raw);

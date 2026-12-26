@@ -1,0 +1,85 @@
+outputs\Gen2-A-Air050\STL\01-Bottom-Air050.stl sha256 7906059380345c2da336aaec88fa52db23f9bac254c00ac4e31bab9ee1abe07d
+outputs\Gen2-A-Air050\STL\02-Lid-Air050-SW1-Short.stl sha256 5874be51f06813727a5dd9aad7df7fcb9b0850afe800f6324c6796186c0d8a1a
+work\airled\base.stl sha256 2b52afa82ea54311dc4ed023644026378a86545dd33a15d24f0d8e25ea71ce4b
+work\airled\lid.stl sha256 aefc0407db8dab103b2cf049a9815bd4b4f4c2a82201249683a6f10d4cf9d9e8
+Assembled mm. +az along local (ny,-nx,0), +elevation toward lid.
+Rays from lens-tip plane +0.001. Visible = passes filter AND no opaque mesh hit.
+Axes cover 73 points per optic. D3/U2 sweeps use step 0.25 deg, az +/-85 deg, el +/-80 deg.
+Origins include center, halfway up, and rim at 45-degree intervals. A mesh is opaque except filters.
+Extents in degrees: az-, az+, down, up. Count samples, not solid angle or power.
+D3 Air050 axis 73/73
+D3 AirLED axis 73/73
+D3 center Air050 extents (75.0, 72.25, 45.75, 59.0) open 203904
+D3 center AirLED extents (75.0, 72.25, 45.75, 59.0) open 203904
+  lost 0 gained 0
+D3 upper-half Air050 extents (75.0, 72.25, 50.5, 56.0) open 206786
+D3 upper-half AirLED extents (75.0, 72.25, 50.5, 56.0) open 206786
+  lost 0 gained 0
+D3 rim-0deg-from-top Air050 extents (75.0, 72.25, 54.5, 52.25) open 207163
+D3 rim-0deg-from-top AirLED extents (75.0, 72.25, 54.5, 52.25) open 207163
+  lost 0 gained 0
+D3 rim-45deg-from-top Air050 extents (76.0, 70.75, 52.25, 54.5) open 206744
+D3 rim-45deg-from-top AirLED extents (76.0, 70.75, 52.25, 54.5) open 206744
+  lost 0 gained 0
+D3 rim-90deg-from-top Air050 extents (76.25, 70.0, 45.75, 59.0) open 202959
+D3 rim-90deg-from-top AirLED extents (76.25, 70.0, 45.75, 59.0) open 202959
+  lost 0 gained 0
+D3 rim-135deg-from-top Air050 extents (76.0, 70.75, 37.5, 62.75) open 195138
+D3 rim-135deg-from-top AirLED extents (76.0, 70.75, 37.5, 62.75) open 195138
+  lost 0 gained 0
+D3 rim-180deg-from-top Air050 extents (75.0, 72.25, 33.25, 64.0) open 190763
+D3 rim-180deg-from-top AirLED extents (75.0, 72.25, 33.25, 64.0) open 190763
+  lost 0 gained 0
+D3 rim-225deg-from-top Air050 extents (74.0, 73.5, 37.5, 62.75) open 195861
+D3 rim-225deg-from-top AirLED extents (74.0, 73.5, 37.5, 62.75) open 195861
+  lost 0 gained 0
+D3 rim-270deg-from-top Air050 extents (73.5, 74.0, 45.75, 59.0) open 204136
+D3 rim-270deg-from-top AirLED extents (73.5, 74.0, 45.75, 59.0) open 204136
+  lost 0 gained 0
+D3 rim-315deg-from-top Air050 extents (74.0, 73.5, 52.25, 54.5) open 207491
+D3 rim-315deg-from-top AirLED extents (74.0, 73.5, 52.25, 54.5) open 207491
+  lost 0 gained 0
+U2 Air050 axis 73/73
+U2 AirLED axis 73/73
+U2 center Air050 extents (65.0, 37.0, 34.25, 24.25) open 76738
+U2 center AirLED extents (65.0, 37.0, 34.25, 24.25) open 76738
+  lost 0 gained 0
+U2 upper-half Air050 extents (65.0, 37.0, 38.5, 18.25) open 77184
+U2 upper-half AirLED extents (65.0, 37.0, 38.5, 18.25) open 77184
+  lost 0 gained 0
+U2 rim-0deg-from-top Air050 extents (65.0, 37.0, 42.25, 12.0) open 76220
+U2 rim-0deg-from-top AirLED extents (65.0, 37.0, 42.25, 12.0) open 76220
+  lost 0 gained 0
+U2 rim-45deg-from-top Air050 extents (66.5, 30.5, 40.0, 15.75) open 73626
+U2 rim-45deg-from-top AirLED extents (66.5, 30.5, 40.0, 15.75) open 73626
+  lost 0 gained 0
+U2 rim-90deg-from-top Air050 extents (67.25, 27.5, 34.25, 24.25) open 73086
+U2 rim-90deg-from-top AirLED extents (67.25, 27.5, 34.25, 24.25) open 73086
+  lost 0 gained 0
+U2 rim-135deg-from-top Air050 extents (50.75, 30.5, 27.25, 31.5) open 72563
+U2 rim-135deg-from-top AirLED extents (50.75, 30.5, 27.25, 31.5) open 72563
+  lost 0 gained 0
+U2 rim-180deg-from-top Air050 extents (40.0, 37.0, 24.0, 34.25) open 66781
+U2 rim-180deg-from-top AirLED extents (40.0, 37.0, 24.0, 34.25) open 66781
+  lost 0 gained 0
+U2 rim-225deg-from-top Air050 extents (17.0, 42.5, 27.0, 31.5) open 55813
+U2 rim-225deg-from-top AirLED extents (17.0, 42.5, 27.0, 31.5) open 55813
+  lost 0 gained 0
+U2 rim-270deg-from-top Air050 extents (62.5, 44.5, 34.25, 24.25) open 70384
+U2 rim-270deg-from-top AirLED extents (62.5, 44.5, 34.25, 24.25) open 70384
+  lost 0 gained 0
+U2 rim-315deg-from-top Air050 extents (59.5, 42.5, 40.0, 15.75) open 77657
+U2 rim-315deg-from-top AirLED extents (59.5, 42.5, 40.0, 15.75) open 77657
+  lost 0 gained 0
+corner2-TX Air050 axis 73/73
+corner2-TX AirLED axis 73/73
+corner2-RX Air050 axis 73/73
+corner2-RX AirLED axis 73/73
+corner3-TX Air050 axis 73/73
+corner3-TX AirLED axis 73/73
+corner3-RX Air050 axis 73/73
+corner3-RX AirLED axis 73/73
+corner4-TX Air050 axis 73/73
+corner4-TX AirLED axis 73/73
+corner4-RX Air050 axis 73/73
+corner4-RX AirLED axis 73/73

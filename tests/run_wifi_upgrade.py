@@ -102,7 +102,15 @@ int main(){
  App.key=fnv1a_hash_extend(0xf2ba4a74U,"2026.8.2");assert(App.key!=v2217);
  migrate();assert(prefs.writes==13 && !memcmp(&values[App.key],&other,sizeof(S)) && !memcmp(&values[v2217],&other,sizeof(S)));
  values[App.key]=fresh;migrate();assert(prefs.writes==13 && !memcmp(&values[App.key],&fresh,sizeof(S)));
- values.erase(v2217);values.erase(v2216);values.erase(t15);
+ const auto v2218=App.key;assert(v2218==162263632U);
+ App.key=fnv1a_hash_extend(0x6c932427U,"2026.8.2");assert(App.key!=v2218);
+ migrate();assert(prefs.writes==14 && !memcmp(&values[App.key],&fresh,sizeof(S)) && !memcmp(&values[v2218],&fresh,sizeof(S)));
+ values[App.key]=other;migrate();assert(prefs.writes==14 && !memcmp(&values[App.key],&other,sizeof(S)));
+ const auto v2219=App.key;assert(v2219==1230285539U);
+ App.key=fnv1a_hash_extend(0x8fa36336U,"2026.8.2");assert(App.key!=v2219);
+ migrate();assert(prefs.writes==15 && !memcmp(&values[App.key],&other,sizeof(S)) && !memcmp(&values[v2219],&other,sizeof(S)));
+ values[App.key]=fresh;migrate();assert(prefs.writes==15 && !memcmp(&values[App.key],&fresh,sizeof(S)));
+ values.erase(v2219);values.erase(v2218);values.erase(v2217);values.erase(v2216);values.erase(t15);
  values.erase(v226);values.erase(v225);values.erase(v228);values.erase(v229);values.erase(v2210);values.erase(v2211);values.erase(v2212);values.erase(App.key);
  App.key=current;values.erase(current);prefs=Prefs();prefs.save_ok=false;migrate();
  assert(prefs.writes==1 && !prefs.syncs && !values.count(current));
@@ -118,6 +126,6 @@ cpp.write_text(pre+func+post,encoding="utf8")
 exe=b/"wifi_upgrade.exe"
 run([opts.cxx,*opts.cxx_arg,"-std=c++17","-I"+str(base),str(cpp),"-o",str(exe)],check=True)
 run([str(exe)],check=True)
-print("PASS Gen2 v2.2.2 -> v2.2.3, current retained, v2.2.4 through v2.2.12 and v2.2.14-T15 and v2.2.16 and v2.2.17 to v2.2.18 priority, absent, corrupt, legacy, save & sync failures")
+print("PASS Gen2 v2.2.2 -> v2.2.3, current retained, v2.2.4 through v2.2.12 and v2.2.14-T15 and v2.2.16 and v2.2.17 and v2.2.18 and v2.2.19 to v2.2.20 priority, absent, corrupt, legacy, save & sync failures")
 
 

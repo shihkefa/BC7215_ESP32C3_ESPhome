@@ -3,43 +3,32 @@ PASS SHT40 polling, USB reporting, CRC and humidity
 PASS SHT40 production setup + polling: 13 timing/error cases, rollover, bounded retries, partial data discarded, 3 serial values, measurements after failure, 46 polls per case including offline USB and reconnect
 
 [wechat_mock]
+PASS encrypted Just Works, protected subscription, store configuration, no duplicate pairing or early notification
+PASS encrypted bootstrap, key size, no unprotected notifications or configuration writes
 PASS BLE Wi-Fi Read + Notify: offline / AP / STA / unchanged / reconnect / disabled, 14 bytes, no fake ACK
-PASS BLE power: no initialization while off, adv, connected handle, live setting
-PASS management opt-in, 14-byte ACK priority, 20-byte status, failed notification retry and resync
-PASS Wi-Fi encryption requirement, key size, fragments, expiry, abort, commit, no replay after disconnect
-PASS BLE at all TX levels, advertising, connected, closed, advertising failure and recovery
+PASS BLE power: fixed low at boot, after 15 min advertising and after 24h connected, with readback retry
+PASS original opcode acknowledgements, pairing/learning/sample flags and 99-byte Wi-Fi transport
+PASS compact metadata preserves Wi-Fi details, no partial notification at small MTUs
+PASS Matter visibility, long-read isolation, early writes refused and disconnect cancels queued command
+PASS reboot deferred until successful ACK and shutdown cancels pending writes
+PASS fixed low BLE, advertising, connected, reboot, advertising failure and automatic recovery
+PASS phone-initiated encryption, failed and abandoned pairing, timer wrap and re-advertising
 PASS: GATT, watchdog, queue, status, failure, disconnect and gate
 
 [wechat_admin]
 PASS BLE administration: lengths, 12 commands, busy/fault and unpaired states, storage failures, Matter and Mijia gates, exact 20-byte snapshot, IR outcomes
-
-[wechat_provision]
-PASS encrypted provisioning workflow: delayed pairing, UTF-8, bounds, NUL, abort, no password sent after refusal
+PASS WeChat app 45-51: routing, lengths, return codes, UTF-8 Wi-Fi up to 99 bytes, Matter, Mijia and restart gates
 
 [replay]
-PASS firmware-to-mini-program replay: native read and seven snapshots in Wi-Fi transitions, initial STA on reconnect, actual firmware version, temperature and AC flags
-PASS BLE Wi-Fi Read + Notify: offline / AP / STA / unchanged / reconnect / disabled, 14 bytes, no fake ACK
-PASS BLE power: no initialization while off, adv, connected handle, live setting
-PASS management opt-in, 14-byte ACK priority, 20-byte status, failed notification retry and resync
-PASS Wi-Fi encryption requirement, key size, fragments, expiry, abort, commit, no replay after disconnect
-PASS JS-to-firmware Wi-Fi UTF-8 replay, 20-byte fragments and 64-byte test key
-PASS BLE at all TX levels, advertising, connected, closed, advertising failure and recovery
-PASS: GATT, watchdog, queue, status, failure, disconnect and gate
-
-[wechat_test]
-PASS: route, metadata, notify, status, signed sensor, command, ack and disconnect
-PASS: Wi-Fi on first read, same-seq STA changes, pending command, refresh, reconnect and legacy fallback
-PASS: management opt-in, 20-byte state, IR, independent draft, 12G confirmation, Matter, TX levels, LED, ACK errors and stale-session guards
-
-[wechat_scan]
-PASS: scan filtering, deduplication, MTU and routing
+PASS file {"platform":"ios","reads":7,"notifications":7,"maxJson":339,"actions":30} Wi-Fi=0011010 no false pairing, UI=40-43/45-51/08, driver=44, synthetic ACKs
+PASS file {"platform":"android","reads":7,"notifications":7,"maxJson":339,"actions":30} Wi-Fi=0011010 no false pairing, UI=40-43/45-51/08, driver=44, synthetic ACKs
 
 [wifi_upgrade]
-PASS Gen2 v2.2.2 -> v2.2.3, current retained, v2.2.4 through v2.2.12 and v2.2.14-T15 and v2.2.16 and v2.2.17 to v2.2.18 priority, absent, corrupt, legacy, save & sync failures
+PASS Gen2 v2.2.2 -> v2.2.3, current retained, v2.2.4 through v2.2.12 and v2.2.14-T15 and v2.2.16 and v2.2.17 and v2.2.18 and v2.2.19 to v2.2.20 priority, absent, corrupt, legacy, save & sync failures
 
 [portal]
 PASS LED endpoint: default, validation, marker, origin, busy, save, restore, no-op, flash errors, isolated preferences
-PASS radio: default low, separate settings, restore, already-off radios, busy, invalid, origin, failure and corrupt preference
+PASS radio: fixed low BLE, independent Wi-Fi, legacy restore, already-off radios, busy, invalid, origin, failure and corrupt preference
 PASS manual AP timeout, renewal, credentials, WPA2 config failure and rollover
 PASS BLE direct STA validation, verified save, timeout, AP deadline, rollback, status, deferred web races, LED and power controls
 PASS Wi-Fi rollback, LAN timeout, same-SSID password, persistence errors, stale AP callbacks and legacy save route
@@ -53,6 +42,7 @@ PASS production Portal: connected/AP Wi-Fi lifecycle and validation; learning ro
 PASS Gen2 board vs generated firmware: dual UART, MOD/BUSY, buttons, native USB, I2C, LEDs, four IR paths, BLE service interval
 
 [mijia]
+PASS 12G same-frame mode with missing fan only, state invalidation, no IR, successful TX changes and valid RX diagnostics
 PASS ambient: 62 polls, 1 s repeat, 30 s samples, integer rounding and no IR
 PASS Mijia provision history: live status, command, reboot, silence, ACK, faults, clean removal, no duplicate writes, failed save/sync, corrupt marker
 PASS renewal, cooldown, joined/abnormal guards, invalid/mixed/silent frames, manual, rollover, failed TX, no IR
@@ -111,9 +101,9 @@ PASS real driver: abort/standby/wake bytes, ACK, partial RX reset and BUSY timeo
 PASS Web3: live switch, locale selection, storage fallback, Wi-Fi privacy, Matter visibility and confirmation, raw API, remote draft and mobile layout
 
 [web-qa]
-PASS Web radio power: default, changes, reload and no BLE activation
+PASS Web radio power: Wi-Fi default, changes, reload and BLE fixed at low power
 PASS LED browser: all levels, busy readback, failure, reload, isolated writes
-PASS WeChat read-only state and close only, no remote start
+PASS WeChat always on, read-only status, nearby pairing notice, no remote controls
 PASS Mijia web: network vs recent UART response, confirmed pairing request, no unsolicited browser request
 PASS browser: focused fan state synchronization, removed swing UI/requests, Matter pairing-record count, offline assets/QR, SSE states, climate/fan/buttons, Wi-Fi POST + errors, injection-safe SSIDs, unpaired/offline gating, mobile layout
 PASS learning browser: both direct paths, ordered wizard, adoption, persisted model and per-mode plan, cancellation, two-sample progress, power-off, appliance test, revision-safe export, mobile layout and actual factory build tool

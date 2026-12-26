@@ -37,11 +37,10 @@ void Portal::setup() {
   }
   if (global_preferences && global_preferences->make_preference<uint32_t>(POWER_KEY,true).load(&stored)
       && stored>=POWER_TAG && stored<POWER_TAG+9) {
-    profile_=uint8_t(stored-POWER_TAG);
+    profile_=uint8_t((stored-POWER_TAG)%3);  // Retain Wi-Fi from legacy dual-radio profiles.
   }
   const auto profile=profile_.load();
   power::wifi_level=profile%3;
-  power::ble=profile/3;
   // Set the ESPHome limit before the first STA scan. No driver is started here.
   wifi::global_wifi_component->set_output_power(power::WIFI_DBM[profile%3]);
   // DATA priority has already migrated credentials. Wi-Fi setup runs next.
@@ -80,6 +79,7 @@ bool Portal::ble_set_power(uint8_t wifi, uint8_t ble) {
 
 bool Portal::save_power_(uint8_t profile) {
   if (profile>=9 || !global_preferences) return false;
+  profile%=3;  // Legacy Web/BLE clients may still submit both levels. Only Wi-Fi is configurable.
   const uint32_t value=POWER_TAG+profile;
   const auto prev=profile_.load();
   if (profile!=prev || save_failed_) {
@@ -92,7 +92,6 @@ bool Portal::save_power_(uint8_t profile) {
   if (!network->is_disabled() && (prev%3!=profile%3 || wifi_tx_error_))
     wifi_tx_error_=esp_wifi_set_max_tx_power(int8_t(4*dbm))!=ESP_OK;
   power::wifi_level=profile%3;
-  power::ble=profile/3;
   profile_=profile;
   return true;
 }

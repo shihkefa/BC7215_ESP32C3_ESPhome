@@ -207,6 +207,7 @@ void BC7215AClimate::publish_learned_() {
   }
 }
 bool BC7215AClimate::restore_code_source_() {
+  partial_mode_valid_ = false;
   pending_ = known_ = paired_ok_ = false;
   learning_first_ = false;
   if (code_source_) {
@@ -278,6 +279,7 @@ bool BC7215AClimate::start_learning(int mode, int temperature, int fan, bool pow
     status_message_("無法開始學習：請確認設定並等待目前操作完成"); return false;
   }
   ac_->stopCapture(); pending_ = known_ = false; rx_watch_ = false;
+  partial_mode_valid_ = false;
   learned_work_ = LearnedRecord{};
   learned_work_.magic = LEARN_MAGIC;
   learned_work_.key = power ? LearnedKey{uint8_t(temperature), uint8_t(mode), uint8_t(fan), 1} : LearnedKey{25, 0, 0, 0};
