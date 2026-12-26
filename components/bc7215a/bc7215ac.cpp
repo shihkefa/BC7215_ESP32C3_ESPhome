@@ -113,8 +113,7 @@ bool BC7215AC::signalCaptured()
             }
         }
     }
-    else if (bc7215.dataReady())        // if not receiving Format but only data packet, may need to resend resend Rx
-                                        // mode command
+    else if (bc7215.dataOnlyReady())    // Inspect the same UART snapshot used by formatReady().
     {
         bc7215.setRxMode(1);
         bc7215.clrData();

@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>遙控器相容性資料庫 · Gen2</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#173a37;background:#f3f6f3;font:15px/1.6 system-ui,"Microsoft JhengHei",sans-serif}
+main{max-width:1040px;margin:auto;padding:40px 24px}header{display:flex;gap:14px;align-items:center}
+.mark{border-radius:16px;color:white;background:#145e54;display:grid;place-items:center;width:54px;height:54px;flex-shrink:0}
+svg{width:32px}h1{font-size:clamp(21px,3vw,31px);line-height:1.3;margin:0;letter-spacing:.01em}
+.kicker{font-weight:600;font-size:11px;letter-spacing:.13em;color:#50736e}p{margin:10px 0}
+section,.entry{padding:21px 24px;background:white;border:1px solid #d7e4de;border-radius:17px}
+.intro{margin:21px 0 14px;background:#e4efe8;border:none}
+.buttons,.bar,.chips{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+button,input{font:inherit;color:inherit;min-height:44px;border:1px solid #c7dad0;background:white;padding:9px 15px;border-radius:11px}
+button{cursor:pointer;font-size:14px;font-weight:600}button.primary{background:#145e54;color:white;border-color:#145e54}
+button:disabled{opacity:.45;cursor:default}button:not(:disabled):hover{box-shadow:0 0 0 2px #aacaba}
+:focus-visible{outline:3px solid #7aaf9c;outline-offset:2px}#clear{color:#923f31}
+.hint,.meta,footer{font-size:13px;color:#4e6d68}.hint:last-child{margin-bottom:0}.intro p:first-child{margin-top:0}
+#status{font-weight:600}#skipped{max-height:110px;overflow:auto;color:#973f22;overflow-wrap:anywhere;margin:3px 0}
+.bar{margin:22px 0 14px;justify-content:space-between}.bar input{width:min(100%,365px);font-size:16px}
+#results{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}.entry{padding:0;overflow-wrap:anywhere}
+summary{cursor:pointer;position:relative;padding:17px 21px;list-style:none}summary::-webkit-details-marker{display:none}
+summary:after{content:'＋';position:absolute;right:18px;top:17px;color:#145e54}details[open] summary:after{content:'−'}
+h2{font-size:18px;margin:0 30px 1px 0}.chips{margin-top:11px;font-size:13px}.chips span{padding:3px 8px;background:#f1f4f2;color:#516964;border-radius:7px}
+.chips .hit{background:#e3f4e9;color:#145e54;font-weight:600}.chips .warning{background:#fff0dc;color:#8c4b23}
+.detail{border-top:1px solid #d7e4de;padding:0 21px 16px}h3{font-size:15px;margin:15px 0 5px}
+table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;border-bottom:1px solid #e5ede9;padding:6px 4px}th{color:#54726d}th:first-child{width:48%}
+#empty{padding:28px;text-align:center;color:#50736e;border:1px dashed #b6cdc1;border-radius:15px}
+footer{margin-top:20px}footer p{margin:4px 0}
+@media(max-width:540px){main{padding:23px 14px}section,summary{padding:16px}.buttons button{flex:1 1 112px}.detail{padding:0 12px 14px}th:first-child{width:43%}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="mark"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="10" y="13" width="12" height="16" rx="4"/><path d="M6 6Q16-2 26 6M9 9Q16 3 23 9M14 23H18"/><circle cx="16" cy="18" r="1.4"/></svg></div><div><div class="kicker">GEN2　/　離線測試工具</div><h1>遙控器相容性資料庫</h1></div></header>
+<section class="intro">
+<p>從控制網頁的「遙控器配對 → 遙控器相容性測試」匯出 JSON，可一次選取多份，也可先匯入上次儲存的資料庫。</p>
+<div class="buttons">
+<input id="files" type="file" accept=".json,application/json" multiple hidden>
+<button id="pick" class="primary">匯入 JSON</button>
+<button id="save" disabled>儲存完整資料庫</button>
+<button id="csv" disabled>匯出 CSV 摘要</button>
+<button id="clear" disabled>清空本頁</button>
+</div>
+<p class="hint">檔案僅在本頁處理。關閉前請儲存完整資料庫，下次才能繼續彙整。CSV 適合用 Excel 查看，無法還原完整紀錄。</p>
+<div role="status" id="status"></div><div id="skipped"></div>
+</section>
+<p><strong>僅驗證紅外接收。</strong>勾選表示模組曾辨識該設定，未勾選表示尚無紀錄。冷氣是否執行指令需另行實測。</p>
+<div class="bar"><input id="search" type="search" aria-label="搜尋品牌、型號或配對識別" placeholder="搜尋品牌、型號或配對識別"><strong id="count"></strong></div>
+<div id="results"></div>
+<div id="empty">匯入測試紀錄後，可展開各型號查看接收設定及錯誤原因。</div>
+<footer>
+<p>同品牌、型號、韌體、碼庫來源及配對識別的紀錄會合併。同一設定只計一次，不同訊號長度會在明細分列。</p>
+<p>錯誤會依原因、狀態、格式、位元數及段數分組。重疊的累計紀錄取最大值，避免重複加總。錯誤紀錄無法推斷按下的溫度與風速。</p>
+<p>匯出包含全部紀錄。單一檔案及合併後的資料庫上限各為 16 MiB。</p>
+</footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const format='bc7215.ir-registry.v1',sample='bc7215.ir-compat.v1',limit=16*1024*1024;
+const fans=['自動','低風','中風','高風'],modes=['自動','冷房','暖房','除濕','送風'];
+const causes={partial:'部分設定未辨識',decoder:'紅外晶片解碼失敗',incomplete:'訊號不完整',length:'封包長度不符',header:'格式標記不符',checksum:'校驗失敗',repeat:'重複內容不一致',segments:'段數不符',unmatched:'碼庫未匹配',parser:'匹配無法解析',unknown_code:'尚未學習',ambiguous:'多款遙控器匹配'};
+const string=x=>typeof x==='string';
+const norm=s=>s.normalize('NFKC').trim().toLowerCase();
+const int=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+const label=(s,n)=>string(s)&&s.length<=n&&s.trim()&&!/[\x00-\x1f\x7f]/.test(s);
+function check(condition){if(!condition)throw new Error('資料格式不符');}
+function object(v){check(v&&typeof v==='object'&&!Array.isArray(v));return v;}
+function observation(item){
+ const {power,mode,temperature,fan,bits,segments,recovered}=object(item);
+ check(int(bits,1,4096)&&int(segments,1,4)&&typeof recovered==='boolean');
+ check(power===0&&mode===-1&&temperature===-1&&fan===-1||
+       power===1&&int(mode,0,4)&&int(temperature,16,30)&&int(fan,0,3));
+ return {power,mode,temperature,fan,bits,segments,recovered};
+}
+function problem(item){
+ const {result,status,signature,bits,segments,count}=object(item);
+ check(string(result)&&Object.prototype.hasOwnProperty.call(causes,result)&&int(status,0,255)&&int(signature,0,255)&&
+       int(bits,0,65535)&&int(segments,0,255)&&int(count,1,4294967295));
+ return {result,status,signature,bits,segments,count};
+}
+function parse(input){
+ const {schema,brand,model,firmware,profile,source,observations,issues}=object(input);
+ check(schema===sample&&label(brand,48)&&label(model,64)&&string(firmware)&&/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(firmware));
+ check(string(profile)&&/^[0-9a-fA-F]{8}$/.test(profile)&&int(source,0,4294967295));
+ check(Array.isArray(observations)&&Array.isArray(issues)&&observations.length+issues.length);
+ return {schema,brand:brand.trim(),model:model.trim(),firmware,profile:profile.toUpperCase(),source,
+         observations:observations.map(observation),issues:issues.map(problem)};
+}
+function setting(o){return [o.power,o.mode,o.temperature,o.fan].join('/');}
+function id(r){return JSON.stringify([norm(r.brand),norm(r.model),r.firmware,r.source,r.profile]);}
+function merge(records){
+ const groups=new Map();
+ for(const r of records){
+   const key=id(r);
+   if(!groups.has(key))groups.set(key,{r,seen:new Map(),errors:new Map()});
+   const {seen,errors}=groups.get(key);
+   for(const o of r.observations)seen.set(JSON.stringify(o),o);
+   for(const e of r.issues){
+     const k=[e.result,e.status,e.signature,e.bits,e.segments].join('/');
+     if(!errors.has(k)||e.count>errors.get(k).count)errors.set(k,e);
+   }
+ }
+ return [...groups.values()].map(({r,seen,errors})=>({...r,
+   observations:[...seen.values()].sort((a,b)=>a.mode-b.mode||a.temperature-b.temperature||a.fan-b.fan||a.bits-b.bits),
+   issues:[...errors.values()]})).sort((a,b)=>id(a).localeCompare(id(b),'zh-Hant'));
+}
+const pack=records=>JSON.stringify({schema:format,records});
+let db=[],busy=false;
+function buttons(){
+ $('files').disabled=$('pick').disabled=busy;
+ $('save').disabled=$('csv').disabled=$('clear').disabled=busy||!db.length;
+}
+$('pick').onclick=()=>$('files').click();
+$('files').onchange=async()=>{
+ const files=Array.from($('files').files);
+ if(!files.length||busy)return;
+ busy=true;buttons();$('status').textContent='正在檢查檔案…';$('skipped').replaceChildren();
+ let accepted=0;
+ for(const file of files){
+   try{
+     if(file.size>limit)throw new RangeError();
+     const data=object(JSON.parse((await file.text()).replace(/^\uFEFF/,'')));
+     const rows=data.schema===format?data.records:[data];
+     check(Array.isArray(rows)&&rows.length);
+     const next=merge(db.concat(rows.map(parse)));
+     if(new Blob([pack(next)]).size>limit)throw new RangeError();
+     db=next;accepted++;
+   }catch(e){
+     $('skipped').append(node('div',file.name+'　'+(e instanceof RangeError?'超過容量限制':'檔案無效，已略過整份紀錄')));
+   }
+ }
+ $('files').value='';busy=false;
+ $('status').textContent='已讀取 '+accepted+' 份，略過 '+(files.length-accepted)+' 份。';
+ render();
+};
+function node(tag,text,cls){
+ const n=document.createElement(tag);n.textContent=text;
+ if(cls)n.className=cls;
+ return n;
+}
+const count=r=>new Set(r.observations.map(setting)).size;
+const hit=(r,i)=>r.observations.some(o=>o.mode===1&&o.temperature===24&&o.fan===i);
+const hex=x=>'0x'+x.toString(16).toUpperCase().padStart(2,'0');
+const source=r=>r.source===0?'規則碼庫':r.source===1?'本機學碼':'量產碼庫 '+r.source;
+const describe=o=>o.power?[modes[o.mode],o.temperature+'°C',fans[o.fan]].join(' · '):'關機';
+const row=(tag,cells)=>{const tr=document.createElement('tr');for(const c of cells)tr.append(node(tag,c));return tr;};
+function table(head,items){
+ const t=document.createElement('table');t.append(row('th',head));
+ for(const cells of items)t.append(row('td',cells));
+ return t;
+}
+function details(r){
+ const div=node('div','','detail');
+ div.append(node('h3','已接收設定 · '+count(r)+' 組'));
+ if(r.observations.length)div.append(table(['設定','位元／段','延伸碼還原'],r.observations.map(o=>[describe(o),o.bits+' / '+o.segments,o.recovered?'是':'否'])));
+ div.append(node('h3','異常紀錄 · '+r.issues.length+' 組'));
+ if(r.issues.length)div.append(table(['原因及狀態／格式','位元／段','次數'],r.issues.map(e=>[causes[e.result]+' · '+hex(e.status)+' / '+hex(e.signature),e.bits+' / '+e.segments,e.count])));
+ return div;
+}
+function render(){
+ const q=norm($('search').value).split(/\s+/);
+ const list=db.filter(r=>q.every(w=>norm([r.brand,r.model,r.profile].join(' ')).includes(w)));
+ $('count').textContent='顯示 '+list.length+' / '+db.length+' 筆';
+ $('empty').hidden=!!list.length;
+ $('empty').textContent=db.length?'找不到符合條件的紀錄。':'匯入測試紀錄後，可展開各型號查看接收設定及錯誤原因。';
+ const result=$('results');result.replaceChildren();
+ for(const r of list){
+   const card=node('details','','entry'),s=node('summary',''),chips=node('div','','chips');
+   s.append(node('h2',r.brand+'　'+r.model),node('div',['v'+r.firmware,source(r),r.profile,count(r)+' 組設定'].join(' · '),'meta'));
+   chips.append(node('strong','冷房 24°C'));
+   fans.forEach((f,i)=>chips.append(hit(r,i)?node('span','✓ '+f,'hit'):node('span',f)));
+   if(r.issues.length)chips.append(node('span','異常 '+r.issues.length+' 組','warning'));
+   s.append(chips);card.append(s);
+   card.ontoggle=()=>{if(card.open&&card.children.length===1)card.append(details(r));};
+   result.append(card);
+ }
+ buttons();
+}
+function save(name,type,text){
+ const a=document.createElement('a'),u=URL.createObjectURL(new Blob([text],{type}));
+ a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000);
+}
+$('save').onclick=()=>save('ir-registry.json','application/json',pack(db));
+function cell(value){
+ let s=String(value);
+ if(/^[=+@-]/.test(norm(s).replace(/^[\s\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]*/,'')))s="'"+s;
+ return '"'+s.replace(/"/g,'""')+'"';
+}
+$('csv').onclick=()=>{
+ const rows=[['品牌','遙控器型號','韌體','碼庫','配對識別','已接收設定組數',...fans.map(f=>'冷房 24°C '+f),'異常組數','異常原因']];
+ for(const r of db)rows.push([r.brand,r.model,r.firmware,source(r),r.profile,count(r),...fans.map((_,i)=>hit(r,i)?'已收到':'未驗證'),
+   r.issues.length,[...new Set(r.issues.map(e=>causes[e.result]))].join('、')]);
+ save('ir-summary.csv','text/csv;charset=utf-8','\uFEFF'+rows.map(r=>r.map(cell).join(',')).join('\r\n')+'\r\n');
+};
+$('search').oninput=render;
+$('clear').onclick=()=>{
+ if(!confirm('清空本頁所有紀錄？已下載的檔案會保留。'))return;
+ db=[];$('status').textContent=$('search').value='';$('skipped').replaceChildren();render();
+};
+render();
+</script>
+</body>
+</html>

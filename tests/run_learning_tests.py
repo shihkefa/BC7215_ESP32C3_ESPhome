@@ -96,7 +96,8 @@ print('PASS per-mode codebook validation: required dry and OFF, undeclared fan, 
 (b/'nvs.h').write_text('''#pragma once
 #include <string>
 using nvs_handle_t = int;
-constexpr int ESP_OK = 0, NVS_READWRITE = 1;
+constexpr int ESP_OK = 0, NVS_READWRITE = 1, ESP_ERR_NVS_NOT_FOUND = 2;
+inline int read_result = ESP_OK;
 inline std::string storage_key;
 inline int nvs_open(const char *ns, int, int *handle) {
   *handle = 1;
@@ -104,7 +105,11 @@ inline int nvs_open(const char *ns, int, int *handle) {
 }
 inline void nvs_close(int) {}
 inline int nvs_commit(int) {return ESP_OK;}
-inline int nvs_get_blob(int, const char *key, void *, size_t *) {storage_key = key; return ESP_OK;}
+inline int nvs_get_blob(int, const char *key, void *, size_t *size) {
+  storage_key = key;
+  if (read_result != ESP_OK) *size = 0;
+  return read_result;
+}
 inline int nvs_set_blob(int, const char *key, const void *, size_t) {storage_key = key; return ESP_OK;}
 ''', encoding='utf-8')
 (b/'storage_keys.cpp').write_text('''#include "learned_storage.h"
@@ -118,6 +123,10 @@ int main() {
     assert(storage.read(slot, &byte, size) && storage_key == expected);
     assert(storage.write(slot, &byte, size) && storage_key == expected);
   }
+  read_result = -1;
+  assert(!storage.read(6, &byte, size) && size == 1);
+  read_result = ESP_ERR_NVS_NOT_FOUND;
+  assert(!storage.read(6, &byte, size) && size == 0);
 }
 ''', encoding='utf-8')
 storage_exe = b/'storage_keys.exe'

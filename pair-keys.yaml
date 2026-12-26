@@ -51,9 +51,9 @@ interval:
                 id(gen2_portal).request_manual_ap();
                 break;
               case gen2::Gesture::HOLD:
-                if (id(wechat_gate).state) id(wechat_timeout).execute();
-                else id(wechat_gate).turn_on();
-                id(open_matter_from_pair_key).execute();
+                id(wechat_gate).publish_state(true);
+                id(wechat_timeout).execute();
+                if (!id(network_wifi).is_disabled()) id(open_matter_from_pair_key).execute();
                 break;
               default: break;
             }
@@ -68,10 +68,11 @@ script:
     then:
       - wait_until:
           condition:
-            lambda: return id(matter_controller).stack_started() || id(matter_controller).is_failed();
+            lambda: return id(network_wifi).is_disabled() || id(matter_controller).stack_started() || id(matter_controller).is_failed();
           timeout: 15min
       - lambda: |-
-          if (id(matter_controller).stack_started() && !id(matter_controller).is_failed()) {
+          if (id(network_wifi).is_disabled()) return;
+          if (id(network_wifi).is_connected() && id(matter_controller).stack_started() && !id(matter_controller).is_failed()) {
             id(matter_controller).open_commissioning_window();
           } else {
             ESP_LOGW("pair_key", "Matter 尚未就緒；請確認 C3 網路連線後再長按 SW2 十秒。");

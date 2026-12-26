@@ -1,0 +1,39 @@
+﻿位號,每板用量,規格或料號,封裝,裝配說明
+"C1, C15, C16, C17",4,4.7uF / 6.3V,C_0603_1608Metric,裝配
+C3,1,220u/10V,CP_Elec_6.3x5.4,裝配　注意正負極。樣板量測 USB-C 插電湧入電流。
+"C4, C6, C7, C8, C10, C12, C18, C19, C20, C21, C22, C23, C24",13,100nF,C_0603_1608Metric,裝配
+C5,1,1u,C_0603_1608Metric,裝配
+"C9, C11",2,10uF / 6.3V,C_0805_2012Metric,裝配
+"C13, C14",2,1uF / 10V,C_0603_1608Metric,裝配
+"D3, D4, D5, D6",4,GT-IRB1711L-030D-0940-A04-RP-DJ,LED_SMD_SIDE_MOUNT,裝配　940 nm 側發光，各朝所在斜角。注意陰極與透鏡方向。
+D11,1,Red,LED_0603_1608Metric,裝配　Wi-Fi 紅燈；與 D12 共用一個燈窗。
+D12,1,Green,LED_0603_1608Metric,裝配　Wi-Fi 綠燈；與 D11 共用一個燈窗。
+D13,1,Red,LED_0603_1608Metric,裝配　遙控配對紅燈；與 D14 共用一個燈窗。
+D14,1,Green,LED_0603_1608Metric,裝配　遙控配對綠燈；與 D13 共用一個燈窗。
+D15,1,White,LED_0603_1608Metric,裝配　PWR 白色電源指示燈。直接接 +5 V 的限流支路。
+J1,1,USB4105-GF-A,USB4105_16P,裝配　GCT USB4105-GF-A，16P 上貼式 USB-C 母座。訊號腳貼焊，外殼穿孔固定腳焊接以承受插拔力。
+Q1,1,AO3400A,SOT-23,裝配
+"R2, R21, R22, R23",4,100R,R_0603_1608Metric,裝配　各角接收頭電源濾波。
+"R4, R6, R7, R8",4,20R 1% 1W,R_2512_6332Metric,裝配　CRCW251220R0FKEG，1 W，±1%。20 Ω 為試驗值，量測峰值；2.0 V 即 100 mA。
+"R9, R10, R14, R15, R16, R17, R20, R29",8,10k,R_0603_1608Metric,裝配
+"R18, R19",2,5.1k 1%,R_0603_1608Metric,裝配　CC1、CC2 分別各接一顆至 GND。
+"R24, R25, R26, R27",4,1k,R_0603_1608Metric,裝配
+R28,1,2.2k,R_0603_1608Metric,裝配
+SW1,1,SW_Push,SW_SPST_TS-1088-xR020,裝配　遙控配對，GPIO9。按帽高度與外殼彈片配合。
+SW2,1,Home Pair,SW_SPST_TS-1088-xR020,裝配　Matter 與米家配對，GPIO10。與 SW1 同高度。
+U1,1,ESP32-C3-MINI-1,ESP32-C3-MINI-1,裝配　4 MB Flash，板載天線的 MINI-1。
+"U2, U9, U10, U11",4,TSOP38438,Vishay_MINICAST-3Pin,裝配　TSOP38438 側視插件，四顆全裝。1 OUT、2 GND、3 VS；透鏡朝斜角。
+U3,1,BC7215A,SO-8_3.9x4.9mm_P1.27mm,裝配　BC7215A 裸晶片，SO-8。
+U4,1,74LVC2G14,SOT-23-6,裝配
+U5,1,ME6511,SOT-23-5,裝配　主 3.3 V 穩壓，採購 ME6511C33M5G；IN 1、GND 2、EN 3、NC 4、OUT 5。
+U6,1,SHT40-AD1B-R2,Sensirion_DFN-4_1.5x1.5mm_P0.8mm_SHT4x_NoCentralPad,裝配　SHT40-AD1B-R2，DFN 平焊盤。感測開口朝外殼風道。
+U7,1,MHCB12G-B,MHCB12G-B_35,裝配　1 片今閃小超人拆機 MHCB12G-B，核對 35 個焊盤及天線方向。
+U8,1,ME6511C33M5G,SOT-23-5,裝配　米家模組專用 3.3 V 穩壓。
+U12,1,SN74HC21DR,SOIC-14_3.9x8.7mm_P1.27mm,裝配　低有效訊號合併。未用邏輯閘的輸入接地。
+U13,1,PCA9554PWR,TSSOP-16_4.4x5mm_P0.65mm,裝配　狀態燈用 I²C I/O 擴充，位址 0x20。採非 A 版本。
+"D9, D10",0,JNJ-L-3020CW-94020-S-J2,LED_1206_3216Metric,不裝　原設計另設的垂直發射支路，本版留空。
+"JP1, JP2",0,SolderJumper_2_Bridged,SolderJumper-2_P1.3mm_Bridged_RoundedPad1.0x1.5mm,板上圖形　PCB 預設閉合焊橋，免購料。
+LED1,0,BLUE,LED_0603_1608Metric,不裝　原板指示燈支路，本版以面板燈取代。
+LED2,0,RED,LED_0603_1608Metric,不裝　原板指示燈支路，本版以面板燈取代。
+"R3, R5",0,3.3k,R_0603_1608Metric,不裝　原板指示燈支路，本版以面板燈取代。
+"R12, R13",0,4.7Ω 0.25W,R_1206_3216Metric,不裝　原設計另設的垂直發射支路，本版留空。

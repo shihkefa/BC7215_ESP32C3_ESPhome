@@ -1,13 +1,146 @@
-<view class="card">
-<view class="label">BC7215　/　藍牙控制</view>
-<view wx:if="{{s}}">
-<view>室溫 {{s.room}} °C　濕度 {{s.humidity}} %</view>
-<view class="temp">{{s.temp}}°C</view>
-<view class="row"><button disabled="{{lock || s.temp<=16}}" bindtap="action" data-id="-1">－</button>
-<button disabled="{{lock || s.temp>=30}}" bindtap="action" data-id="1">＋</button></view>
-<picker disabled="{{lock}}" range="{{modes}}" value="{{s.mode}}" data-id="mode" bindchange="action">模式　{{modes[s.mode]}}　›</picker>
-<picker disabled="{{lock}}" range="{{fans}}" value="{{s.fan}}" data-id="fan" bindchange="action">風速　{{fans[s.fan]}}　›</picker>
-<button class="power" disabled="{{lock}}" bindtap="action" data-id="power">{{s.known ? (s.power?'關機':'開機') : '開機並同步設定'}}</button>
-</view>
-<view class="hint">{{hint}}</view>
+<view class="screen">
+ <view class="card header">
+  <view class="row">
+   <view>
+    <view class="eyebrow">{{deviceName}}<text wx:if="{{fw}}"> · v{{fw}}</text></view>
+    <view class="title">紅外線空調遙控器</view>
+    <view class="small address" wx:if="{{mac}}">MAC {{mac}}</view>
+   </view>
+   <view class="room" wx:if="{{s}}">
+    <view class="degrees">{{s.room}}<text wx:if="{{s.room !== '—'}}">°C</text></view>
+    <view class="small">室溫 · 濕度 {{s.humidity}}{{s.humidity === '—' ? '' : '%'}}</view>
+   </view>
+  </view>
+  <view class="tags">
+   <text wx:if="{{s}}" class="pill {{s.paired?'good':''}}">{{s.paired?'已配對遙控器':'未配對遙控器'}}</text>
+   <text wx:if="{{s}}" class="pill {{s.known?'good':''}}">{{s.known?'狀態已同步':'等待同步'}}</text>
+   <text class="pill wifi">Wi-Fi {{wifiText}}</text>
+  </view>
+  <view class="notice">{{hint}}</view>
+  <view class="message" wx:if="{{message}}">{{message}}</view>
+  <view class="buttons toolbar">
+   <button disabled="{{!linked||waiting||joining}}" bindtap="refresh">更新狀態</button>
+   <button class="warn" bindtap="disconnect">{{linked?'中斷藍牙':'返回搜尋'}}</button>
+  </view>
+ </view>
+ <block wx:if="{{linked}}">
+  <view class="seg tabs">
+   <button class="{{tab===0?'selected':''}}" data-tab="0" bindtap="tab">空調控制</button>
+   <button class="{{tab===1?'selected':''}}" data-tab="1" bindtap="tab">配對與設定</button>
+  </view>
+
+  <view hidden="{{tab!==0}}" class="card">
+   <view class="row label"><text>電源</text><text>{{s.known?(s.power?'運轉中':'待機中'):'尚未同步'}}</text></view>
+   <view class="seg">
+    <button class="{{s.known?(s.power?'selected':''):''}}" disabled="{{lock}}" bindtap="action" data-id="power" data-value="1">開機</button>
+    <button class="{{s.known?(s.power?'':'selected'):''}}" disabled="{{lock}}" bindtap="action" data-id="power" data-value="0">關機</button>
+   </view>
+   <view class="row label spaced"><text>設定溫度</text><text class="accent">{{s.temp}}°C</text></view>
+   <view class="row temperature">
+    <button disabled="{{lock||s.temp===16}}" bindtap="action" data-id="-1">−</button>
+    <slider min="16" max="30" step="1" value="{{s.temp}}" activeColor="#1670de" backgroundColor="#dce3ef" block-size="23" bindchange="action" data-id="slider" disabled="{{lock}}"/>
+    <button disabled="{{lock||s.temp===30}}" bindtap="action" data-id="1">＋</button>
+   </view>
+   <view class="row label spaced"><text>運轉模式</text><text>{{modes[s.mode]}}</text></view>
+   <view class="seg">
+    <button wx:for="{{modes}}" wx:key="*this" class="{{s.mode===index?'selected':''}}" disabled="{{lock}}" bindtap="action" data-id="mode" data-value="{{index}}">{{item}}</button>
+   </view>
+   <view class="row label spaced"><text>風速</text><text>{{fans[s.fan]}}</text></view>
+   <view class="seg">
+    <button wx:for="{{fans}}" wx:key="*this" class="{{s.fan===index?'selected':''}}" disabled="{{lock}}" bindtap="action" data-id="fan" data-value="{{index}}">{{item}}</button>
+   </view>
+   <view class="small footnote">紅外線為單向傳送。使用原廠遙控器時，請讓主機也能接收到訊號。</view>
+  </view>
+
+  <view hidden="{{tab!==1}}">
+   <view class="card" wx:if="{{!m}}">
+    <view class="heading">配對與設定</view>
+    <view class="small">{{mg?'正在讀取配對與裝置狀態。若持續沒有更新，請重新連線。':'這版韌體只支援藍牙空調控制。請使用主機控制網頁設定配對及網路。'}}</view>
+   </view>
+   <block wx:else>
+    <view class="card">
+     <view class="row"><text class="heading">遙控器配對</text><text class="pill">匹配 {{match}}</text></view>
+     <view class="row label spaced"><text>目前狀態</text><text>{{m.fault?'通訊異常':m.pairing?'配對中':m.learning?'學碼中':s.paired?'已配對':'未配對'}}</text></view>
+     <view class="buttons">
+      <button class="primary" bindtap="manage" data-cmd="pair" disabled="{{blocked}}">開始配對</button>
+      <button bindtap="manage" data-cmd="next" disabled="{{nextBlocked}}">下一個匹配</button>
+      <button bindtap="manage" data-cmd="cancel" disabled="{{disabled||!m.pairing}}">取消配對</button>
+     </view>
+     <view class="small footnote">設為冷房 25°C，按「開始配對」，再對準接收頭短按風速鍵。取消只會中止本次配對。</view>
+    </view>
+    <view class="card">
+     <view class="row"><text class="heading">紅外線學習與碼庫</text><text class="pill">已學 {{m.count}} 筆</text></view>
+     <view class="seg spaced">
+      <button class="{{m.source===0?'selected':''}}" disabled="{{blocked}}" bindtap="manage" data-cmd="source" data-value="0">原有碼庫</button>
+      <button class="{{m.source===1?'selected':''}}" disabled="{{blocked||!m.count}}" bindtap="manage" data-cmd="source" data-value="1">本機學碼庫</button>
+     </view>
+     <view class="small" wx:if="{{m.source===255}}">正在使用預載的遙控器設定檔</view>
+     <view class="small footnote">成功後自動使用本機學碼庫，相同組合會覆寫，請使用同一支遙控器。</view>
+     <view class="label spaced">本次學碼目標</view>
+     <view class="row pickers">
+      <picker disabled="{{blocked}}" range="{{powerOptions}}" value="{{draft.power}}" data-field="power" bindchange="edit">{{powerOptions[draft.power]}} ﹀</picker>
+      <picker disabled="{{blocked||!draft.power}}" range="{{modes}}" value="{{draft.mode}}" data-field="mode" bindchange="edit">{{modes[draft.mode]}} ﹀</picker>
+      <picker disabled="{{blocked||!draft.power}}" range="{{temperatures}}" value="{{draft.temp-16}}" data-field="temp" bindchange="edit">{{draft.temp}}°C ﹀</picker>
+      <picker disabled="{{blocked||!draft.power}}" range="{{fans}}" value="{{draft.fan}}" data-field="fan" bindchange="edit">{{fans[draft.fan]}} ﹀</picker>
+     </view>
+     <view class="buttons spaced">
+      <button class="primary" disabled="{{blocked}}" bindtap="manage" data-cmd="learn">開始學碼</button>
+      <button disabled="{{disabled||!m.learning}}" bindtap="manage" data-cmd="stop">取消學碼</button>
+     </view>
+     <view class="small footnote">{{m.learning?(m.sample?'進度 1 / 2，請再發送一次相同訊號。':'進度 0 / 2，請以原廠遙控器送出目標設定。'):'選擇目標不會控制冷氣。開始後，請用原廠遙控器傳送兩次相同設定。'}}</view>
+    </view>
+    <view class="card">
+     <view class="row"><text class="heading">主機 Wi-Fi</text><text class="pill wifi">{{wiText}}</text></view>
+     <block wx:if="{{prov}}">
+      <view class="small footnote">配網時，手機可能要求藍牙配對。請確認裝置名稱，只在自己剛按下配網時同意。</view>
+      <form wx:if="{{formVisible}}" bindsubmit="join">
+       <input name="ssid" placeholder="2.4 GHz Wi-Fi 名稱" maxlength="32" disabled="{{disabled}}"/>
+       <input name="password" placeholder="Wi-Fi 密碼" password maxlength="64" disabled="{{disabled}}"/>
+       <button class="primary spaced" form-type="submit" disabled="{{disabled||m.wifiState===2}}">透過藍牙配網</button>
+      </form>
+      <view wx:else class="small footnote">正在建立加密連線並傳送設定，請保持藍牙連線。</view>
+      <view wx:if="{{joinMessage}}" class="small footnote">{{joinMessage}}</view>
+     </block>
+     <view wx:else class="small footnote">目前未開放藍牙配網。連按 SW2 十下，連上主機熱點後，用瀏覽器開啟 192.168.4.1/wifi。</view>
+    </view>
+    <view class="card">
+     <view class="heading">米家 12G 與 Matter</view>
+     <view class="row spaced">
+      <view><view>米家 12G</view><view class="small">{{mjText}}{{m.configured?' · 有配網紀錄':''}}</view></view>
+      <button class="compact" disabled="{{disabled||m.mijia===3||m.mijia===7}}" bindtap="manage" data-cmd="mijia">{{m.configured?'重新配網':'開放配網'}}</button>
+     </view>
+     <view class="small footnote">待配網時，可直接在米家 App 搜尋「今閃空調控制器」。</view>
+     <view class="row divider">
+      <view><view>Matter</view><view class="small">{{matterText}}</view></view>
+      <button class="compact" disabled="{{matterBlocked}}" bindtap="manage" data-cmd="matter">開放配對</button>
+     </view>
+     <view class="small footnote">{{s.wifi?'請在主機控制網頁查看配對碼，再到家庭 App 新增配件。':'請先讓主機連上 Wi-Fi，再開啟 Matter 配對。'}}</view>
+    </view>
+    <view class="card">
+     <view class="heading">無線功率與燈號</view>
+     <view wx:if="{{radioPending}}" class="small footnote">正在讀取最新功率。若沒有更新，請按頁面頂端的「更新狀態」。</view>
+     <view class="label spaced">Wi-Fi 發射功率</view>
+     <view class="seg">
+      <button wx:for="{{powerLevels}}" wx:key="*this" disabled="{{disabled||radioPending}}" class="{{m.wifiPower===index?'selected':''}}" data-cmd="radio" data-field="wifiPower" data-value="{{index}}" bindtap="manage">{{item}}</button>
+     </view>
+     <view class="label spaced">藍牙發射功率</view>
+     <view class="seg">
+      <button wx:for="{{powerLevels}}" wx:key="*this" disabled="{{disabled||radioPending}}" class="{{m.blePower===index?'selected':''}}" data-cmd="radio" data-field="blePower" data-value="{{index}}" bindtap="manage">{{item}}</button>
+     </view>
+     <view class="label spaced">Wi-Fi 與紅外線指示燈亮度</view>
+     <view class="seg">
+      <button wx:for="{{lights}}" wx:key="*this" disabled="{{disabled}}" class="{{m.brightness===item?'selected':''}}" data-cmd="light" data-value="{{item}}" bindtap="manage">{{item?item+'%':'關閉'}}</button>
+     </view>
+    </view>
+    <view class="card">
+     <view class="row"><text class="heading">紅外線接收檢查</text><text class="pill">{{irText}}</text></view>
+     <view class="small footnote" wx:if="{{m.irSeq||m.irResult}}">第 {{m.irSeq}} 筆 · {{m.bits}} 位元 · {{m.segments}} 段 · 狀態 {{m.status}}</view>
+     <view class="buttons spaced">
+      <button disabled="{{recoverBlocked}}" data-cmd="recover" bindtap="manage">重整接收</button>
+      <button disabled="{{retryBlocked}}" data-cmd="retry" bindtap="manage">重新檢查通訊</button>
+     </view>
+    </view>
+   </block>
+  </view>
+ </block>
 </view>

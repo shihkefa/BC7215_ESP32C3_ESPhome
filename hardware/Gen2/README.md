@@ -10,12 +10,17 @@
 | 看圖 | [原理圖 PDF](schematic.pdf) · [正面裝配圖](SMT/top-assembly.svg) · [背面裝配圖](SMT/bottom-assembly.svg) |
 | 製板 | [Gerber 與鑽孔 ZIP](PCB/BC7215-Gen2-Gerber-Drill.zip) · [IPC-D-356 電測檔](PCB/electrical-test.d356) |
 | 雙面貼片 | [BOM 零件表](SMT/SMT_BOM.xlsx) · [CPL 貼片座標](SMT/SMT_CPL.xlsx) |
+| 全板備料 | [Excel](BOM.xlsx) · [CSV](BOM.csv) · [四顆插件接收頭座標](PCB/through-hole-placement-mm.csv) |
+| 列印外殼 | [Air050 裝配說明](Case/README.md) · [底殼、上蓋與 USB-C 框 3MF](Case/Gen2-A-Air050.3mf) · [OpenSCAD](Case/OpenSCAD/) |
+| 列印支架 | [單關節支架說明](Stand/README.md) · [全套五件 3MF](Stand/02_Complete_5pcs.3mf) · [標準緊配托盤](Stand/01_Grip_Tray.3mf) · [OpenSCAD](Stand/Source/grip_stand.scad) |
 
 編輯時請下載[完整專案](https://github.com/shihkefa/BC7215_ESP32C3_ESPhome/archive/refs/heads/main.zip)，解壓後以 KiCad 10 開啟 `hardware/Gen2/KiCad/esp32_bc7215_v2.kicad_pro`，保留同層的元件庫、封裝庫及設定表。請安裝 KiCad 標準庫。部分外部 3D 模型需另行安裝。
 
 ## 貼裝與自焊分工
 
-裝配圖和原理圖包含自行焊接與預留位置。工廠備料時請以同版 BOM、CPL 和已確認的工程稿交叉核對。
+**每片共裝 72 個位號，其中工廠貼裝 67 個，另有 5 個需自行焊接。** 全板 BOM 供自行備料，含手焊件及用量為 0 的預留位置。送廠貼片請使用 `SMT/` 內的兩份表格，核對已確認的工程稿。U7 和四顆接收頭均已從貼片表及座標排除。
+
+全板 BOM 的按鍵與燈號名稱沿用硬體設計標示。實際操作請看[當前韌體說明](../../README.md)。
 
 | 作業 | 位號或數量 | 說明 |
 | --- | --- | --- |
@@ -35,9 +40,15 @@
 - D3～D6 為 940 nm 側射紅外線發射頭，確認極性及四角朝向。背面 R4、R6、R7、R8 為 20 Ω、1 W、2512。此為打樣值，峰值電流可能超出發射頭額定值，量產前須量測並依元件規格確認。
 - U6 為 SHT40。採免清洗製程，感測孔避開洗板液、塗覆、膠與分板粉塵，組裝時保持通風。拼板連接點應避開天線、感測孔和紅外線元件。
 
+## 外殼與支架
+
+![Air050 上蓋、底殼與風道](Case/Air050-Views.png)
+
+建議先列印一組 Air050 外殼，準備四片 26 × 10.7 × 0.95 mm 紅外線透光片。上蓋與底殼成對使用。鎖螺絲前，請確認兩顆按鍵能回彈，並逐角測試紅外線接收。支架使用列印的轉軸與旋鈕，第一次組裝選五件組，已有相容底座的使用者可以單獨列印托盤。外殼和支架的列印檔另附於上表連結，PCB 打樣包只含電路板相關資料。
+
 ## 工程檢查
 
-以 KiCad 10.0.6 重跑原理圖 ERC 與 PCB DRC，兩者均為 0 錯誤，未連線 0 項，原理圖與 PCB 不一致 0 項。DRC 保留 7 項警告，其中 6 項為 U1、U3、C3 絲印靠近板邊或開槽，另 1 項為 D4 封裝與庫圖形差異。請在板廠工程稿確認絲印與 D4 方向。首件仍需確認供電、USB、紅外線收發與溫濕度讀值。
+本次硬體修訂保留 KiCad 10.0.6 的[原理圖 ERC 報告](checks/ERC.rpt)與 [PCB DRC 報告](checks/board-drc.json)。兩者均為 0 錯誤，未連線 0 項，原理圖與 PCB 不一致 0 項。DRC 保留 7 項警告，其中 6 項為 U1、U3、C3 絲印靠近板邊或開槽，另 1 項為 D4 封裝與庫圖形差異。請在板廠工程稿確認絲印與 D4 方向。首件仍需確認供電、USB、紅外線收發與溫濕度讀值。
 
 ## 硬體來源
 

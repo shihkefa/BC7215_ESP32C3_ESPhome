@@ -7,7 +7,8 @@ const output=process.env.BC7215_TEST_OUTPUT || path.resolve(__dirname,'../.test-
 const requests=[], clients=[];
 const entity=(domain,name,state,extra={})=>({id:domain+'/'+name,domain,name,state,...extra});
 const fixtures=[
- entity('switch','微信藍牙控制_WeChatBLE','OFF',{value:false}),
+ entity('button','關閉微信藍牙_CloseWeChatBLE',''),
+ entity('binary_sensor','微信藍牙控制_WeChatBLE','OFF',{value:false}),
  entity('climate','空調_AC','25',{mode:'COOL',target_temperature:'25',current_temperature:'26.4',current_humidity:'58',fan_mode:'AUTO'}),
  entity('sensor','室內溫度_Temperature','26.4 °C',{value:26.4}),entity('sensor','室內濕度_Humidity','58 %',{value:58}),
  entity('binary_sensor','已配對_Paired','ON',{value:true}),entity('binary_sensor','本次已同步_StateKnown','ON',{value:true}),
@@ -68,6 +69,15 @@ const server=http.createServer((req,res)=>{
  if(['/', '/learn','/learn/'].includes(req.url)){res.setHeader('Content-Type','text/html');return res.end('<!doctype html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="/0.css"></head><body><esp-app></esp-app><script type="module" src="/0.js"></script></body></html>');}
  if(req.url==='/0.js'||req.url==='/0.css'){res.setHeader('Content-Type',req.url.endsWith('js')?'application/javascript':'text/css');return res.end(fs.readFileSync(root+(req.url.endsWith('js')?'/dashboard.bundle.js':'/dashboard.css')));}
  if(req.url==='/events'){res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache'});clients.push(res);for(const e of fixtures)res.write('event: state\ndata: '+JSON.stringify(e)+'\n\n');return;}
+ if(req.url==='/panel/brightness'&&req.method==='GET'){
+   res.setHeader('Content-Type','application/json');
+   const busy=server.ledBusy?1:0;server.ledBusy=false;
+   return res.end(JSON.stringify({level:server.ledLevel??25,busy,error:server.ledError?1:0}));
+ }
+ if(req.url==='/radio/power'&&req.method==='GET'){
+    res.setHeader('Content-Type','application/json');
+    return res.end(JSON.stringify(server.tx??{wifi:0,ble:0}));
+ }
  if(req.url==='/provision/config'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({connected:true,local_url:'http://bc7215-gen2-aabbcc.local/',aps:[{ssid:'Home Wi-Fi',rssi:-52},{ssid:'<img src=x onerror=alert(1)>',rssi:-70}]}));}
 
  if(req.url==='/learned/config'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(config()));}
@@ -98,15 +108,29 @@ const server=http.createServer((req,res)=>{
   res.writeHead(200,{'Content-Type':'application/json'});res.end('{"accepted":true}');});return;}
  if(req.method==='POST'){let body='';req.on('data',d=>body+=d);req.on('end',()=>{requests.push({url:req.url,body,headers:req.headers});
  const decoded=decodeURIComponent(req.url.split('?')[0]);
- const valid=req.url==='/provision/save'||fixtures.some(e=>decoded==='/'+e.id+'/'+(e.domain==='climate'?'set':'press'));
+ if(req.url==='/panel/brightness'){
+   const data=new URLSearchParams(body);
+   if(req.headers['x-bc7215-request']!=='1'){res.statusCode=403;return res.end('{}');}
+   if(!server.ledError)server.ledLevel=Number(data.get('level'));
+   server.ledBusy=true;
+   return res.end('{"accepted":true}');
+ }
+ if(req.url==='/radio/power'){
+   const data=new URLSearchParams(body);
+   if(req.headers['x-bc7215-request']!=='1'){res.statusCode=403;return res.end('{}');}
+   server.tx={wifi:Number(data.get('wifi')),ble:Number(data.get('ble'))};
+   return res.end('{"accepted":true}');
+ }
+ const valid=req.url==='/provision/save' ||fixtures.some(e=>decoded==='/'+e.id+'/'+(e.domain==='climate'?'set':'press'));
  if(!valid){res.statusCode=404;return res.end('Unknown entity');}
  res.statusCode=failSave&&req.url==='/provision/save'?500:200;res.end('{}');});return;}
  res.statusCode=404;res.end();
 });
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,executablePath:process.env.BC7215_CHROME});
- const page=await browser.newPage({viewport:{width:1440,height:1200},deviceScaleFactor:1});const errors=[],external=[];
+ const page=await browser.newPage({locale:"zh-TW",viewport:{width:1440,height:1200},deviceScaleFactor:1});const errors=[],external=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(!r.url().startsWith('http://127.0.0.1:'))external.push(r.url());});
  try{
+ if(process.env.BC7215_TEST_I18N) return await require("./web_languages.cjs")({browser,emit,entity,fixtures,server,output,requests});
  await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForSelector('#qr canvas');await page.waitForFunction(()=>document.querySelector('#connection').textContent==='裝置已連線');
  await page.waitForFunction(()=>document.querySelector('#mijia-status').textContent==='已聯網');
  assert.equal(await page.locator('#mijia-response').textContent(),'有');
@@ -114,21 +138,65 @@ const server=http.createServer((req,res)=>{
  emit(entity('text_sensor','米家串口診斷_MijiaDiagnostic','TX=8 RX=0 frames=0 accept=0 reject=0 outside=0 late=0 timeout=8'));
  await page.waitForFunction(()=>document.querySelector('#mijia-diagnostic').textContent.includes('TX=8 RX=0'));
 
- emit(entity('switch','微信藍牙控制_WeChatBLE','OFF',{value:false}));
- await page.waitForSelector('#wc-open:enabled');
- let wcCount=requests.length;
- page.once('dialog',d=>d.dismiss());await page.locator('#wc-open').click();
- assert.equal(requests.length,wcCount);
- page.once('dialog',d=>d.accept());await page.locator('#wc-open').click();
- await page.waitForTimeout(300);
- assert.equal(decodeURIComponent(requests.at(-1).url),'/switch/微信藍牙控制_WeChatBLE/turn_on');
- emit(entity('switch','微信藍牙控制_WeChatBLE','ON',{value:true}));
+ emit(entity('binary_sensor','微信藍牙控制_WeChatBLE','OFF',{value:false}));
+ await page.waitForSelector('#radio-wifi:enabled');
+ const startCount=requests.length;
+ assert.equal(await page.inputValue('#radio-wifi'),'0');assert.equal(await page.inputValue('#radio-ble'),'0');
+ assert(await page.locator('#radio-save').isDisabled());
+ await page.selectOption('#radio-wifi','1');await page.selectOption('#radio-ble','2');
+ assert.equal(requests.length,startCount);
+ await page.click('#radio-save');
+ await page.waitForFunction(()=>document.querySelector('#radio-message').textContent.includes("已儲存功率"));
+ assert.equal(requests.length,startCount+1);assert.equal(requests.at(-1).url,'/radio/power');
+ assert.equal(requests.at(-1).body,'wifi=1&ble=2');
+ await page.selectOption('#radio-wifi','2');await page.click('#radio-refresh');
+ await page.waitForFunction(()=>document.querySelector('#radio-wifi').value==='1');
+ assert.equal(await page.inputValue('#radio-ble'),'2');
+ assert(await page.locator('#wc-close').isDisabled());
+ requests.splice(startCount);
+ console.log('PASS Web radio power: default, changes, reload and no BLE activation');
+ const beforeLed=requests.length;
+ await page.waitForSelector('#led-options:not([disabled])');
+ const checked=()=>page.inputValue('#led-options input:checked');
+ assert.equal(await checked(),'25');
+ assert(await page.locator('#led-save').isDisabled());
+ await page.locator('#led').screenshot({path:path.join(output,'brightness.png')});
+ for(const n of [10,0,100,50,25]){
+   const count=requests.length;
+   await page.locator('#led-options input[value="'+n+'"]+span').click();
+   assert.equal(requests.length,count);
+   await page.click('#led-save');
+   await page.waitForFunction(()=>document.querySelector('#led-message').textContent.includes('已儲存亮度'));
+   assert.equal(requests.length,count+1);assert.equal(requests.at(-1).url,'/panel/brightness');
+   assert.equal(requests.at(-1).body,'level='+n);
+   assert.equal(await checked(),String(n));
+   assert(await page.locator('#led-save').isDisabled());
+   assert.equal(await page.inputValue('#radio-wifi'),'1');assert.equal(await page.inputValue('#radio-ble'),'2');
+   if(n===0){
+      await page.locator('#led-options input[value="10"]+span').click();await page.click('#led-refresh');
+      await page.waitForFunction(()=>document.querySelector('#led-options input:checked').value==='0');
+   }
+ }
+ server.ledError=true;await page.locator('#led-options input[value="10"]+span').click();await page.click('#led-save');
+ await page.waitForFunction(()=>document.querySelector('#led-message').textContent.includes('無法確認'));
+ assert(await page.locator('#led-save').isDisabled());
+ server.ledError=false;await page.click('#led-refresh');
+ await page.waitForFunction(()=>document.querySelector('#led-options input:checked').value==='25');
+ assert.equal(requests.length,beforeLed+6);requests.splice(beforeLed);
+ console.log('PASS LED browser: all levels, busy readback, failure, reload, isolated writes');
+ const wcCount=requests.length;
+ assert.equal(await page.locator('#wc-open').count(),0);
+ assert(await page.locator('#wc-close').isDisabled());
+ assert((await page.locator('#wifi').innerText()).includes("SW2"));
+ assert(!(await page.locator('#wifi').innerText()).includes("30 秒"));
+ assert((await page.locator('body').innerText()).includes('SW2'));
+ emit(entity('binary_sensor','微信藍牙控制_WeChatBLE','ON',{value:true}));
  await page.waitForSelector('#wc-close:enabled');
  await page.locator('#wc-close').click();
  await page.waitForTimeout(300);
- assert.equal(decodeURIComponent(requests.at(-1).url),'/switch/微信藍牙控制_WeChatBLE/turn_off');
+ assert.equal(decodeURIComponent(requests.at(-1).url),'/button/關閉微信藍牙_CloseWeChatBLE/press');
  requests.splice(wcCount);
- console.log('PASS WeChat gate: confirm, cancel, enable, disable');
+ console.log('PASS WeChat read-only state and close only, no remote start');
  let mijiaRequests=requests.length;
  page.once('dialog',d=>d.dismiss());await page.locator('[data-button="MijiaPair"]').click();
  assert.equal(requests.length,mijiaRequests);

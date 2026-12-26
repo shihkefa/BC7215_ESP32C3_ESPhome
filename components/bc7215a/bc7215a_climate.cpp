@@ -236,7 +236,11 @@ void BC7215AClimate::arm_rx_watch_() {
 }
 void BC7215AClimate::recover_reception() {
   std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
-  if (!ac_ || !driver_ || !stream_ || phase_ != LISTEN || !paired_ok_ || pending_ || rx_recovery_stage_) return;
+  if (!ac_ || !driver_ || !stream_ || phase_ != LISTEN || !paired_ok_ || rx_recovery_stage_) return;
+  // A queued command cannot start until a stranded RX packet is cleared.
+  // Leave an ordinary queued command and active RX traffic alone.
+  if (pending_ && (!driver_->receiveIncomplete() || stream_->available() ||
+      stream_->rx_count != rx_activity_count_ || millis() - rx_activity_since_ < 1500)) return;
   rx_watch_ = false; // Explicit button press may request immediate recovery.
   arm_rx_watch_();
   start_rx_recovery_();
@@ -304,11 +308,13 @@ void BC7215AClimate::service_rx_watch_() {
   }
   // A half UART packet with no further bytes can strand the driver's busy
   // flag even after the previous AC command decoded successfully.
-  if (phase_ == LISTEN && paired_ok_ && !pending_ && !rx_recovery_stage_ &&
+  if (phase_ == LISTEN && paired_ok_ && !rx_recovery_stage_ &&
       !rx_watch_ && driver_->receiveIncomplete() &&
       stream_->available() == 0 && millis() - rx_activity_since_ >= 1500) {
     ESP_LOGW(TAG, "RX stalled: incomplete UART packet with no progress; recovery armed");
+    const uint32_t last_byte = rx_activity_since_;
     arm_rx_watch_();
+    rx_activity_since_ = last_byte; // Manual recovery need not wait for a second quiet interval.
   }
   if (rx_monitor_ && phase_ == LISTEN && !rx_recovery_stage_ &&
       millis() - rx_monitor_log_ >= 5000) {
@@ -323,7 +329,7 @@ void BC7215AClimate::service_rx_watch_() {
   if (!rx_watch_ || rx_recovery_stage_) return;
   if (!paired_ok_) { rx_watch_ = false; return; }
   if (phase_ != LISTEN) return; // Pause through TX and pairing, retain protection.
-  if (pending_) return; // HA commands have priority; never interrupt a command.
+  if (pending_ && !driver_->receiveIncomplete()) return; // Only unblock a stalled RX packet in LISTEN.
   if (stream_->available() > 0 || millis() - rx_activity_since_ < 1500) return;
   const uint32_t wait_ms = rx_recovery_attempts_ == 0 ? 1500 : 5000;
   if (millis() - rx_watch_since_ >= wait_ms)
@@ -624,26 +630,32 @@ void BC7215AClimate::publish_settings_() {
 }
 // Gen2: only recover the verified two-block prefix of this extended PWM
 // family. Never reuse the erroneous 0x35 format for transmitting a 0x30 frame.
-static bool recover_extended_134(BC7215AC &ac, bool pairing) {
-  if (ac.sampleCount != 1 || ac.sampleStatus[0] != 0xb5 ||
-      ac.sampleFormat[0].signature.inByte != 0x35) return false;
+// nullptr denotes a validated prefix. A different family continues on its
+// normal path. Never use a damaged packet as the transmit format.
+static const char *recover_extended_134(BC7215AC &ac, bool pairing) {
+  if (ac.sampleCount != 1) return "segments";
+  if (ac.sampleStatus[0] != 0xb5 || ac.sampleFormat[0].signature.inByte != 0x35) return "decoder";
   auto &d = ac.sampleData[0];
-  if (d.bitLen < 273 || d.bitLen > 275) return false;
+  // The 34-byte variant is only eligible for an already paired 134-bit
+  // profile. Initial pairing still requires the original 35-byte sample.
+  const bool short_tail = d.bitLen < 273;
+  if (d.bitLen < 265 || d.bitLen > 275 || (short_tail && pairing)) return "length";
   const auto bits = [&](unsigned pos, unsigned n) -> unsigned {
     const unsigned i = pos / 8;
     return ((unsigned(d.data[i]) | (unsigned(d.data[i+1]) << 8)) >> (pos % 8)) & ((1u<<n)-1);
   };
   for (unsigned offset : {0u,67u}) {
-    if (bits(offset+32,3) != 2 || bits(offset+24,8) != (offset ? 0x70 : 0x50)) return false;
+    if (bits(offset+32,3) != 2 || bits(offset+24,8) != (offset ? 0x70 : 0x50)) return "header";
     unsigned sum = 10;
     for (unsigned i=0; i<4; ++i) sum += bits(offset+8*i,4);
     for (unsigned i=0; i<3; ++i) sum += bits(offset+39+8*i,4);
-    if ((sum & 15) != bits(offset+63,4)) return false;
+    if ((sum & 15) != bits(offset+63,4)) return "checksum";
   }
   for (unsigned i=0; i<24; i+=8) {
-    if (bits(67+i,8)!=bits(i,8) || bits(134+i,8)!=bits(i,8)) return false;
+    if (bits(67+i,8)!=bits(i,8) || bits(134+i,8)!=bits(i,8)) return "repeat";
   }
-  if (pairing && (bits(0,4)!=9 || bits(8,4)!=9)) return false;
+  if (short_tail && (bits(158,8) != 0 || bits(166,3) != 0 || bits(173,8) != 4)) return "header";
+  if (pairing && (bits(0,4)!=9 || bits(8,4)!=9)) return "unmatched";
   // Known-good 134-bit transmit timing captured on the original board,
   // also exercised by tests/vendor_core_test.cpp.
   static constexpr uint8_t format[32] = {
@@ -654,15 +666,88 @@ static bool recover_extended_134(BC7215AC &ac, bool pairing) {
   memset(d.data+17,0,sizeof(d.data)-17);
   ac.sampleStatus[0]=ac.sampleFormat[0].signature.inByte=0x30;
   memcpy(ac.sampleFormat[0].format,format,sizeof(format));
-  return true;
+  return nullptr;
 }
+
+IRDiagnostics BC7215AClimate::ir_diagnostics() const {
+  std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
+  IRDiagnostics d = ir_event_;
+  d.uptime_ms = millis();
+  d.paired = paired_ok_;
+  d.source = code_source_;
+  d.phase = phase_==LISTEN ? "listen" : phase_==PAIR ? "pair" : phase_==EXTRA ? "extra" :
+            phase_==LEARN ? "learn" : "idle";
+  if (paired_ok_) {
+    uint32_t id = code_source_;
+    if (!code_source_) id = pairing_fingerprint(candidate_);
+    else if (code_source_ == 1) {
+      // Local libraries have a shared source number. Separate models without
+      // disclosing their names or merging different anonymous libraries.
+      id = 2166136261u;
+      for (char c : learned_model_.remote_id) {
+        if (!c) break;
+        id = (id ^ uint8_t(c)) * 16777619u;
+      }
+      if (!learned_model_.remote_id[0])
+        for (const auto &slot : learned_slots_) if (slot.present)
+          id = (id ^ slot.fingerprint) * 16777619u;
+    }
+    snprintf(d.profile,sizeof(d.profile),"%08lX",(unsigned long) id);
+  }
+  return d;
+}
+
+void BC7215AClimate::begin_ir_event_() {
+  const uint32_t seq = ir_event_.seq + 1;
+  ir_event_ = IRDiagnostics{};
+  ir_event_.seq = seq ? seq : 1;
+  ir_event_.segments = ac_->sampleCount;
+  ir_event_.result = "sample";
+  if (!ac_->sampleCount || ac_->sampleCount>4) { ir_event_.result="segments"; return; }
+  for (unsigned i=0; i<ac_->sampleCount; i++) {
+    const unsigned st=ac_->sampleStatus[i], n=ac_->sampleData[i].bitLen;
+    if (i && !(st & 0x80) && n && n<=4096) continue;
+    ir_event_.bits=n; ir_event_.status=st;
+    ir_event_.signature=ac_->sampleFormat[i].signature.inByte;
+    if (st == 0xff || !n) { ir_event_.result="incomplete"; return; }
+    if (n>4096) { ir_event_.result="length"; return; }
+    if (st & 0x80) { ir_event_.result="decoder"; return; }
+  }
+}
+
 void BC7215AClimate::received_() {
+  begin_ir_event_();
+  process_received_();
+  const auto &e=ir_event_;
+  // WARN is the production USB log level. Report one short line per capture,
+  // after processing; never log raw frames or the user's pairing data.
+  ESP_LOGW(TAG, "IR seq=%lu n=%u st=%02X sig=%02X bits=%u ext=%d %s t=%d m=%d f=%d p=%d",
+           (unsigned long)e.seq,e.segments,e.status,e.signature,e.bits,e.recovered,
+           e.result,e.temperature,e.mode,e.fan,e.power);
+}
+
+void BC7215AClimate::sync_remote_(bool absolute_off) {
+  // A later absolute OFF supersedes the entire unsent batch, including any
+  // inherited ON bit. This runs during reception, never in an active TX.
+  if (absolute_off) {
+    pending_ = explicit_off_ = matter_command_debounce_ = false;
+    requested_mode_ = requested_temperature_ = requested_fan_ = false;
+  }
+  if (!pending_) {
+    desired_ = current_;
+    matter_rounded_temperature_ = 0;
+  }
+}
+
+void BC7215AClimate::process_received_() {
   if (phase_ == LEARN) { received_learning_(); return; }
-  if (phase_ == PAIR || (phase_ == LISTEN && paired_ok_ && !code_source_ &&
+  if (ac_->sampleCount && ac_->sampleStatus[0]==0xb5 &&
+      (phase_ == PAIR || (phase_ == LISTEN && paired_ok_ && !code_source_ &&
       candidate_.base.count==1 && candidate_.base.status[0]==0x30 &&
-      candidate_.base.data[0].bitLen==134)) {
-    if (recover_extended_134(*ac_, phase_ == PAIR) && phase_ == PAIR)
-      ESP_LOGW(TAG, "Gen2 2.2.7 verified extended frame, trying 134-bit profile");
+      candidate_.base.data[0].bitLen==134))) {
+    const char *reason = recover_extended_134(*ac_, phase_==PAIR);
+    ir_event_.recovered = reason == nullptr;
+    ir_event_.result = reason ? reason : "sample";
   }
   if (phase_ == PAIR) {
     capture_(candidate_.base); // Store all raw segments BEFORE library normalizes them.
@@ -670,8 +755,12 @@ void BC7215AClimate::received_() {
     bool damaged = !valid_(candidate_.base);
     for (unsigned i=0; i<candidate_.base.count && i<4; i++)
       damaged |= (candidate_.base.status[i] & 0x80) != 0;
-    if (!damaged && ac_->init()) request_extra_();
+    if (!damaged && ac_->init()) {
+      request_extra_();
+      if (paired_ok_ && phase_==LISTEN && !code_source_) ir_event_.result="paired";
+    }
     else {
+      if (!damaged) ir_event_.result="unmatched";
       ac_->startCapture();
       if (damaged) status_message_("訊號未通過檢查，請用冷房25°C、間隔兩秒短按一次風速鍵");
       else status_message_(factory_profile_count() ? "未匹配。請發送此型號已收錄的設定，或設冷房25°C按風速鍵重試" :
@@ -681,8 +770,13 @@ void BC7215AClimate::received_() {
   }
   if (phase_ == EXTRA) {
     capture_(candidate_.second);
-    if (apply_extra_(candidate_.second)) { candidate_.extra = true; pair_complete_(); }
-    else { ac_->startCapture(); status_message_("補充取樣失敗；請重試，必要時重新配對"); }
+    if (apply_extra_(candidate_.second)) {
+      candidate_.extra = true; pair_complete_();
+      if (paired_ok_ && phase_==LISTEN && !code_source_) ir_event_.result="paired";
+    } else {
+      if (!(ir_event_.status & 0x80)) ir_event_.result="unmatched";
+      ac_->startCapture(); status_message_("補充取樣失敗；請重試，必要時重新配對");
+    }
     return;
   }
   if (code_source_) { received_learned_(); return; }
@@ -720,13 +814,21 @@ void BC7215AClimate::received_() {
     if (p==0 || p==1) { current_.power=(p==1); known_=true; }
     else if (p==2 && known_) current_.power=!current_.power;
     const bool partial_settings = t < 16 || t > 30 || m < 0 || m >= 5 || f < 0 || f >= 4;
+    // A toggle cannot certify an absolute state, nor can missing fields be
+    // filled from an earlier button press for a compatibility test.
+    ir_event_.temperature = t>=16 && t<=30 ? t : -1;
+    ir_event_.mode = m>=0 && m<5 ? m : -1;
+    ir_event_.fan = f>=0 && f<4 ? f : -1;
+    ir_event_.power = (p==0 || p==1) ? p : -1;
+    ir_event_.result = (p==0 || (p==1 && !partial_settings)) ? "ok" : "partial";
     if (partial_settings) known_ = false;
-    if (!pending_) desired_=current_;
+    sync_remote_(p == 0);
     publish_settings_();
     status_message_(p==2 && !known_ ? "收到切換電源碼，但起始電源狀態未知" :
                     partial_settings ? "收到遙控器訊號；部分設定無法辨識，未辨識欄位保留前值，接收繼續" :
                     "收到原廠遙控器訊號，已更新HA");
   } else {
+    ir_event_.result="parser";
     rx_parse_failures_++;
     rx_parse_failure_streak_++;
     base_needs_restore_ = true; // Failed replace_base may still damage vendor state.
@@ -772,6 +874,7 @@ void BC7215AClimate::control(const climate::ClimateCall &call) {
   if (call.get_target_temperature().has_value()) {
     float t=*call.get_target_temperature();
     if (!std::isfinite(t) || t<16 || t>30) return;
+    matter_rounded_temperature_ = 0;
     key_ = t>=desired_.temperature ? KEY_PLUS : KEY_MINUS;
     desired_.temperature=lroundf(t);
   }
@@ -861,6 +964,7 @@ bool BC7215AClimate::request_external_control(int power, int mode, float tempera
     explicit_off_ = false;
   }
   desired_ = next;
+  if (next.temperature != base.temperature) matter_rounded_temperature_ = 0;
   if (power >= 0) explicit_off_ = power == 0;
   if (power != 0) {
     requested_mode_ |= mode >= 0 || power == 1;
@@ -887,6 +991,7 @@ bool BC7215AClimate::request_external_control(int power, int mode, float tempera
 }
 
 void BC7215AClimate::matter_set_system_mode(uint8_t value) {
+  std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
   climate::ClimateMode target;
   switch (value) {
     case 0: target = climate::CLIMATE_MODE_OFF; break;
@@ -904,24 +1009,37 @@ void BC7215AClimate::matter_set_system_mode(uint8_t value) {
 }
 
 void BC7215AClimate::matter_set_power(bool on) {
+  std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
+  const auto &settings = pending_ ? desired_ : phase_ == LISTEN ? current_ : active_;
+  if ((pending_ || phase_ != LISTEN) && settings.power == on) return;
   auto call = this->make_call();
-  const auto &settings = pending_ ? desired_ : current_;
   call.set_mode(on ? MODES[settings.mode] : climate::CLIMATE_MODE_OFF);
   call.perform();
   if (pending_) { matter_command_debounce_ = true; matter_command_since_ = millis(); }
 }
 
 void BC7215AClimate::matter_set_target_temperature(int16_t centi) {
-  const float previous = pending_ ? desired_.temperature : current_.temperature;
+  std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
+  if (!paired_ok_ || phase_ == LEARN) return;
+  const auto &settings = pending_ ? desired_ : phase_ == LISTEN ? current_ : active_;
+  const int previous = settings.temperature;
+  // Cooling and heating attributes can repeat the same fractional request.
+  // Do not reverse rounding or postpone transmission on the second write.
+  if (centi == matter_raw_temperature_ && previous == matter_rounded_temperature_ &&
+      (pending_ || phase_ != LISTEN || millis() - matter_temperature_since_ < 700)) return;
   const float raw = centi / 100.0f;
   const float target = std::clamp(raw > previous ? std::ceil(raw) : std::floor(raw), 16.0f, 30.0f);
   auto call = this->make_call();
   call.set_target_temperature(target);
   call.perform();
+  matter_raw_temperature_ = centi;
+  matter_rounded_temperature_ = int(target);
+  matter_temperature_since_ = millis();
   if (pending_) { matter_command_debounce_ = true; matter_command_since_ = millis(); }
 }
 
 void BC7215AClimate::matter_set_fan_mode(uint8_t value) {
+  std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
   // The FanControl server normalizes percent/speed writes to this enum.
   if (value == 0) { matter_set_power(false); return; }
   int fan = value >= 1 && value <= 3 ? value : value == 4 ? 3 :
@@ -1060,7 +1178,7 @@ void BC7215AClimate::loop() {
       driver_->setShutDown();
       phase_ = PROBE;
       since_ = millis();
-      ESP_LOGW(TAG, "Gen2 2.2.7 TX3 RX4 PROBE F7 00: writes=%lu, write-start delta=%lu us (software timing)",
+      ESP_LOGW(TAG, "Gen2 2.2.16 TX3 RX4 PROBE F7 00: writes=%lu, write-start delta=%lu us (software timing)",
                (unsigned long) (stream_->tx_count - probe_tx_start_),
                (unsigned long) stream_->write_delta_us);
       log_diagnostics_();
@@ -1070,7 +1188,7 @@ void BC7215AClimate::loop() {
   if (phase_==PROBE) {
     if (driver_->cmdCompleted()) {
       startup_probe_ = startup_retry_ = false;
-      ESP_LOGW(TAG, "Gen2 2.2.7 PROBE received 7A; RX bytes=%lu",
+      ESP_LOGW(TAG, "Gen2 2.2.16 PROBE received 7A; RX bytes=%lu",
                (unsigned long) (stream_->rx_count - probe_rx_start_));
       driver_->setRx(); delay(50); driver_->setTx();
       if (code_source_) {
@@ -1100,7 +1218,7 @@ void BC7215AClimate::loop() {
       const auto received = stream_->rx_count - probe_rx_start_;
       if (startup_probe_ && !startup_retry_ && received == 0 && !stream_->io_error && !driver_->io_error) {
         startup_retry_ = true;
-        ESP_LOGW(TAG, "Gen2 2.2.7 startup: no response, one delayed probe only");
+        ESP_LOGW(TAG, "Gen2 2.2.16 startup: no response, one delayed probe only");
         begin_probe_();
         return;
       }
@@ -1142,6 +1260,8 @@ void BC7215AClimate::loop() {
   if (ac_->signalCaptured()) {
     if (phase_ != LISTEN) ac_->stopCapture();
     if (ac_->capture_overflow) {
+      begin_ir_event_();
+      ir_event_.result="segments";
       // Drop this incomplete capture without replacing the user's HA status.
       // Keep the buffer bound: truncated multi-segment frames must not be parsed.
       ESP_LOGD(TAG, "RX capture overflow: discarded; resuming reception");
@@ -1158,7 +1278,7 @@ void BC7215AClimate::loop() {
   service_rx_watch_();
 }
 void BC7215AClimate::dump_config() {
-  ESP_LOGCONFIG(TAG, "BC7215A Gen2 ESPHome v2.2.7 BLE + Matter; library %s", ac_ ? ac_->getLibVer() : "?");
+  ESP_LOGCONFIG(TAG, "BC7215A Gen2 ESPHome v2.2.16 BLE + Matter; library %s", ac_ ? ac_->getLibVer() : "?");
   LOG_PIN("  MOD: ", mod_); LOG_PIN("  BUSY: ", busy_);
   this->check_uart_settings(19200, 2, uart::UART_CONFIG_PARITY_NONE, 8);
 }

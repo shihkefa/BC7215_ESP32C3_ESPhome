@@ -42,10 +42,15 @@ same("U1.23","R14.2")
 same("U1.5","R16.2")
 same("U1.1","U13.1","U13.2","U13.3","U13.8","U6.4","U3.8")
 assert "8" not in gpio.values() and "pairing_rgb" not in s
-has('set_update_interval(20);', 'return 900000;', 'ac_controller->panel_cancel_or_forget(', 'ac_controller->next_match()', 'gen2_portal->request_manual_ap()', 'gen2_portal->ap_tick()', 'wechat_gate->turn_on()', 'mijia_controller->configured()', 'network_wifi->is_connected()', 'panel.update(sensor_i2c,', 'ac_controller->remote_pairing()', 'ac_controller->is_pairing()', 'open_matter_from_pair_key','mijia_controller->start_pairing()', 'matter_controller->open_commissioning_window()', 'ac_controller->wechat_tick(wechat_gate->state)', 'set_update_interval(100);', 'mijia_controller->set_panel_diagnostic(')
+has('set_update_interval(20);', 'return 900000;', 'ac_controller->panel_cancel_or_forget(', 'ac_controller->next_match()', 'gen2_portal->request_manual_ap()', 'gen2_portal->ap_tick()', 'wechat_gate->publish_state(true)', 'mijia_controller->configured()', 'network_wifi->is_connected()', 'panel.update(sensor_i2c,', 'ac_controller->remote_pairing()', 'ac_controller->is_pairing()', 'open_matter_from_pair_key','mijia_controller->start_pairing()', 'matter_controller->open_commissioning_window()', 'ac_controller->wechat_tick(wechat_gate->state)', 'set_update_interval(100);', 'mijia_controller->set_panel_diagnostic(')
+assert 'network_wifi->set_power_save_mode(wifi::WIFI_POWER_SAVE_LIGHT)' in s
+assert s.count('wechat_gate->publish_state(true)')==1 and 'App.register_switch(wechat_gate' not in s
+assert 'network_wifi->enable()' not in s and 'wifi.enable:' not in s
+assert s.count('gen2_portal->request_manual_ap()')==1
+assert 'if (!network_wifi->is_disabled()) open_matter_from_pair_key->execute()' in s
 same("U1.26","J1.A7","J1.B7")
 same("U1.27","J1.A6","J1.B6")
-has('UART_SELECTION_USB_SERIAL_JTAG','bc7215-gen2-XXXXXX','network_wifi->set_ap_timeout(30000)')
+has('UART_SELECTION_USB_SERIAL_JTAG','bc7215-gen2-XXXXXX','network_wifi->set_ap_timeout(0)', 'network_wifi->set_enable_on_boot(false)', 'App.register_binary_sensor(wechat_gate', 'matter_controller->start_after_wifi()')
 same("U1.5","U6.2","U13.14")
 same("U1.21","U6.1","U13.15")
 has('sensor_i2c->set_scl_pin(2)','sensor_i2c->set_sda_pin(7)','room_sht40->set_i2c_address(0x44)','panel_io->set_i2c_address(0x20)','room_sht40->set_i2c_bus(sensor_i2c)','panel_io->set_i2c_bus(sensor_i2c)','ac_controller->set_paired(ir_paired_status)')

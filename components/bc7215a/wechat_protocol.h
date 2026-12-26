@@ -30,6 +30,7 @@ inline Result parse(const uint8_t *p, size_t n, Command &c) {
   }
   return c.power>1 || c.mode>4 || c.fan>3 || (c.temp>=0 && (c.temp<16 || c.temp>30)) ? RANGE : OK;
 }
+constexpr uint8_t WIFI_CONNECTED = 1u << 4;  // flags bit 4, STA only, frame stays 14 bytes
 struct Frame {
   uint8_t bytes[14]{MAGIC,TYPE};
   void set_environment(float t,float h) {

@@ -1,6 +1,6 @@
 <view class="box">
 <view class="title">附近的空調遙控器</view>
-<view class="sub">先在主機網頁或 HA 開放微信藍牙控制，再開啟手機藍牙，允許微信使用藍牙。</view>
+<view class="sub">長按主機 SW2 十秒，開啟微信藍牙 15 分鐘，再開啟手機藍牙，允許微信使用藍牙。</view>
 <button bindtap="scan" disabled="{{busy || searching}}">{{searching?'搜尋中…':'搜尋 BC7215'}}</button>
 <view class="hint">{{hint}}</view>
 <button wx:for="{{rows}}" wx:key="deviceId" disabled="{{busy}}" data-i="{{index}}" bindtap="open">{{item.name}}　{{item.RSSI}} dBm　›</button>

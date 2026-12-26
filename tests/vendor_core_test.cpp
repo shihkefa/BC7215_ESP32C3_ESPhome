@@ -1,10 +1,27 @@
 #include "bc7215a_climate.h"
 #include "pairing_fingerprint.h"
 #include <iostream>
+#include <deque>
 using namespace esphome;
 using namespace esphome::bc7215a;
+struct TestStream : UARTStream {
+  using UARTStream::UARTStream;
+  std::deque<uint8_t> rx;
+  std::vector<uint8_t> tx;
+  int available() override {return int(rx.size());}
+  int read() override {
+    if(rx.empty())return -1;
+    const auto value=rx.front();rx.pop_front();rx_count++;return value;
+  }
+  size_t write(uint8_t value) override {tx.push_back(value);return 1;}
+  unsigned commands() const {
+    unsigned n=0;
+    for(size_t i=1;i<tx.size();i++) if(tx[i-1]==0xf5&&tx[i]==2)n++;
+    return n;
+  }
+};
 int main() {
-  uart::UARTComponent bus;UARTStream stream(&bus);BC7215 driver(stream,0,1);BC7215AC ac(driver);
+  uart::UARTComponent bus;TestStream stream(&bus);BC7215 driver(stream,0,1);BC7215AC ac(driver);
   BC7215AClimate c;c.ac_=&ac;c.driver_=&driver;c.stream_=&stream;
   InternalGPIOPin mod,busy;c.mod_=&mod;c.busy_=&busy;
   text_sensor::TextSensor status;c.status_=&status;
@@ -17,6 +34,38 @@ int main() {
   c.candidate_.base.data[0]=base;c.candidate_.base.format[0]=fmt;
   assert(c.apply_pairing_(c.candidate_));c.paired_ok_=true;c.phase_=c.LISTEN;
   const auto fingerprint=pairing_fingerprint(c.candidate_);
+  // Real driver, timer and production command queue. Only GPIO/UART transport
+  // is simulated. A partial RX cannot indefinitely prevent its own recovery.
+  for(bool manual : {false,true}) {
+    c.known_=true;c.current_.power=true;c.current_.mode=1;c.current_.temperature=25;
+    ac.startCapture();stream.tx.clear();
+    stream.rx={0x55};c.loop();assert(driver.receiveIncomplete());
+    c.matter_set_target_temperature(2600);
+    test_time+=1499;c.loop();c.recover_reception();
+    assert(!c.rx_recovery_stage_&&c.pending_&&stream.tx.empty());
+    test_time++;c.loop();assert(c.rx_watch_&&c.pending_&&stream.tx.empty());
+    if(manual)c.recover_reception();
+    else {test_time+=1500;c.loop();}
+    if (c.rx_recovery_stage_!=1)std::cerr<<"recovery failed: manual="<<manual<<" "<<status.state<<"\n";
+    assert(c.rx_recovery_stage_==1&&c.pending_&&!driver.receiveIncomplete());
+    test_time+=40;c.loop();assert(c.rx_recovery_stage_==2&&stream.commands()==0);
+    stream.rx={0x7a};c.loop();assert(!c.rx_recovery_stage_&&c.pending_);
+    c.loop();assert(c.phase_==c.TX_SETTINGS&&!c.pending_&&stream.commands()==1);
+    c.recover_reception();assert(!c.rx_recovery_stage_);
+    stream.rx={0x7a};c.loop();test_time+=60000;c.loop();
+    assert(c.phase_==c.LISTEN&&c.current_.temperature==26&&stream.commands()==1);
+    assert(pairing_fingerprint(c.candidate_)==fingerprint);
+  }
+  c.matter_set_target_temperature(2500);assert(c.pending_);
+  auto off=bc7215_ac_off();assert(off);
+  if(!off->bitLen)off=reinterpret_cast<const bc7215CombinedMsg_t*>(off)->body.msg.datPkt;
+  assert(off&&off->bitLen==base.bitLen);
+  ac.sampleCount=1;ac.sampleStatus[0]=0x30;ac.sampleData[0]=base;ac.sampleFormat[0]=fmt;
+  memcpy(ac.sampleData[0].data,off->data,(off->bitLen+7)/8);
+  stream.tx.clear();c.received_();test_time+=750;c.loop();
+  assert(!c.current_.power&&!c.desired_.power&&!c.pending_&&c.phase_==c.LISTEN&&stream.commands()==0);
+  assert(c.apply_pairing_(c.candidate_));ac.resumeCapture();
+  std::cout<<"PASS UART partial RX automatic/manual recovery, exactly one TX and physical OFF priority\n";
   auto receive=[&](bc7215DataMaxPkt_t data) {
     ac.sampleCount=1;ac.sampleStatus[0]=0x30;ac.sampleData[0]=data;ac.sampleFormat[0]=fmt;
     c.received_();

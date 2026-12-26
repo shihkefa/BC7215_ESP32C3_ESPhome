@@ -1,0 +1,190 @@
+{
+    "$schema": "https://schemas.kicad.org/drc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-12-11T00:38:46",
+    "ignored_checks": [
+        {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+        },
+        {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+        },
+        {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+        },
+        {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+        },
+        {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning"
+    ],
+    "kicad_version": "10.0.6",
+    "schematic_parity": [],
+    "source": "esp32_bc7215_v2.kicad_pcb",
+    "unconnected_items": [],
+    "violations": [
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Polygon on Edge.Cuts",
+                    "pos": {
+                        "x": 124.66974,
+                        "y": 92.726614
+                    },
+                    "uuid": "5eca0a90-f965-44d2-a7cf-38cf7e11c0ab"
+                },
+                {
+                    "description": "Polygon of U3 on F.Silkscreen",
+                    "pos": {
+                        "x": 116.526,
+                        "y": 96.1836
+                    },
+                    "uuid": "90520c7f-7318-4b4b-a391-3b00e9639534"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 120.113181,
+                        "y": 129.144005
+                    },
+                    "uuid": "57e3c388-dbbb-5dec-a9be-57ed92a4b847"
+                },
+                {
+                    "description": "Segment of U1 on F.Silkscreen",
+                    "pos": {
+                        "x": 114.804,
+                        "y": 114.761
+                    },
+                    "uuid": "d92d0132-a941-4381-b662-32776cc2e25f"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 120.113181,
+                        "y": 129.144005
+                    },
+                    "uuid": "57e3c388-dbbb-5dec-a9be-57ed92a4b847"
+                },
+                {
+                    "description": "Segment of U1 on F.Silkscreen",
+                    "pos": {
+                        "x": 131.404,
+                        "y": 127.961
+                    },
+                    "uuid": "09a26678-a8f2-4977-8fe1-b0b0c5ff4be0"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Polygon on Edge.Cuts",
+                    "pos": {
+                        "x": 134.88054,
+                        "y": 108.415414
+                    },
+                    "uuid": "2b6af827-0b2b-48ee-a381-73c215c607fe"
+                },
+                {
+                    "description": "Segment of C3 on F.Silkscreen",
+                    "pos": {
+                        "x": 129.14,
+                        "y": 109.330363
+                    },
+                    "uuid": "4ed6e11d-648f-4eab-9dd1-4a7d943f6c17"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Polygon on Edge.Cuts",
+                    "pos": {
+                        "x": 134.88054,
+                        "y": 108.415414
+                    },
+                    "uuid": "2b6af827-0b2b-48ee-a381-73c215c607fe"
+                },
+                {
+                    "description": "Segment of C3 on F.Silkscreen",
+                    "pos": {
+                        "x": 129.14,
+                        "y": 109.330363
+                    },
+                    "uuid": "bf4ba4bf-8c67-4f4e-a70c-1764a48254be"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Polygon on Edge.Cuts",
+                    "pos": {
+                        "x": 134.88054,
+                        "y": 108.415414
+                    },
+                    "uuid": "2b6af827-0b2b-48ee-a381-73c215c607fe"
+                },
+                {
+                    "description": "Segment of C3 on F.Silkscreen",
+                    "pos": {
+                        "x": 129.77375,
+                        "y": 109.22605
+                    },
+                    "uuid": "ad11ab6e-a9e5-485b-8a0b-f929bea049bc"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Footprint 'LED_SMD_SIDE_MOUNT' does not match copy in library 'user'",
+            "items": [
+                {
+                    "description": "Footprint D4",
+                    "pos": {
+                        "x": 161.45,
+                        "y": 86.7
+                    },
+                    "uuid": "803b5a80-fdf9-59d7-aec0-79bdd5943a40"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_mismatch"
+        }
+    ]
+}

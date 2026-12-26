@@ -91,6 +91,16 @@ static constexpr unsigned LEARNED_CAPACITY = 301;
 struct LearnedModel {
   char remote_id[65]{};
 };
+// One volatile metadata snapshot per received IR event. No payload or
+// persistent settings. This is deliberately separate from PairingData.
+struct IRDiagnostics {
+  uint32_t seq{0}, uptime_ms{0}, source{0};
+  const char *phase{"idle"}, *result{"none"};
+  char profile[9]{};
+  bool paired{false}, recovered{false};
+  unsigned bits{0}, status{0}, signature{0}, segments{0};
+  int temperature{-1}, mode{-1}, fan{-1}, power{-1};
+};
 struct LearnedStatus {
   uint32_t source{0}, revision{0};
   unsigned count{0};
@@ -137,6 +147,18 @@ class BC7215AClimate : public Component, public climate::Climate, public uart::U
   void cancel_pairing();
   bool remote_pairing() const { return phase_ == PAIR || phase_ == EXTRA; }
   bool remote_selected() const;
+  // Main-loop only. Diagnostic reads do not enumerate candidates, fingerprint
+  // learned records or disturb the capture in progress.
+  bool ir_faulted() const { return phase_ == FAULT; }
+  bool recovering_reception() const { return rx_recovery_stage_ != 0; }
+  uint8_t match_number() const {
+    return paired_ok_ && !code_source_ && candidate_.base.count && candidate_.match < 255
+               ? uint8_t(candidate_.match + 1u) : 0;
+  }
+  uint8_t match_total() const {
+    return match_number() && !candidate_count_limited_ && candidate_count_ <= 255 ? uint8_t(candidate_count_) : 0;
+  }
+  const IRDiagnostics &last_ir_event() const { return ir_event_; }
   void panel_cancel_or_forget(bool selected_at_press);
   void retry_communication();
   void recover_reception();
@@ -154,7 +176,8 @@ class BC7215AClimate : public Component, public climate::Climate, public uart::U
   uint32_t code_source() const { return code_source_; }
   unsigned learned_count() const;
   LearnedStatus learned_status() const;
-  bool read_learned_code(unsigned slot, LearnedRecord &out);
+  IRDiagnostics ir_diagnostics() const;
+  bool read_learned_code(unsigned slot, LearnedRecord &out, bool *empty = nullptr);
   static unsigned factory_profile_count();
   static const FactoryProfile &factory_profile(unsigned index);
  protected:
@@ -169,6 +192,9 @@ class BC7215AClimate : public Component, public climate::Climate, public uart::U
   void publish_learned_();
   void received_learning_();
   void received_learned_();
+  IRDiagnostics ir_event_{};
+  void process_received_();
+  void begin_ir_event_();
   bool try_factory_pairing_(const Capture &raw);
   bool load_code_(uint32_t source, const LearnedKey &key, LearnedRecord &out);
   bool begin_learned_command_();
@@ -212,6 +238,7 @@ class BC7215AClimate : public Component, public climate::Climate, public uart::U
   void pair_complete_();
   void request_extra_();
   void received_();
+  void sync_remote_(bool absolute_off);
   void arm_rx_watch_();
   void start_rx_recovery_();
   bool service_rx_recovery_();
@@ -221,6 +248,9 @@ class BC7215AClimate : public Component, public climate::Climate, public uart::U
   bool count_candidates_();
   void begin_command_();
   bool matter_command_debounce_{false};
+  int16_t matter_raw_temperature_{0};
+  int matter_rounded_temperature_{0};
+  uint32_t matter_temperature_since_{0};
   bool external_uart_window_{false};
   uint32_t external_uart_since_{0};
   uint32_t matter_command_since_{0};

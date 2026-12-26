@@ -36,12 +36,14 @@ class SHT4XComponent final : public PollingComponent, public sensirion_common::S
   float duty_cycle_;
 
   void read_serial_number_();
+  void measurement_failed_();
+  uint8_t consecutive_misses_{0};
   uint8_t heater_command_;
   uint32_t heater_interval_{0};
   uint32_t last_heater_millis_{0};
   uint32_t serial_number_{0};
   bool serial_valid_{false};
-  uint8_t boot_samples_{0};
+  uint32_t usb_samples_{0};
 
   sensor::Sensor *temp_sensor_{nullptr};
   sensor::Sensor *humidity_sensor_{nullptr};

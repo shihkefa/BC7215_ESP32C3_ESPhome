@@ -42,8 +42,12 @@ virtual int read()=0;virtual size_t write(uint8_t)=0;virtual void flush()=0;};
 #include <iostream>
 #define CHECK(x) do{if(!(x)){std::cerr<<"FAIL "<<#x<<" at "<<__LINE__<<"\n";return 1;}}while(0)
 struct UART:Stream {
- std::deque<uint8_t> rx;std::vector<uint8_t> tx;
- int available()override{return int(rx.size());}
+ std::deque<uint8_t> rx,deferred;std::vector<uint8_t> tx;
+ int available()override{
+  // Simulate an ISR enqueuing bytes just after the first empty observation.
+  if(rx.empty()&&!deferred.empty()){rx.swap(deferred);return 0;}
+  return int(rx.size());
+ }
  int read()override{if(rx.empty())return -1;int c=rx.front();rx.pop_front();return c;}
  size_t write(uint8_t c)override{tx.push_back(c);return 1;}void flush()override{}
  void stuff(uint8_t c){if(c==0x7a||c==0x7b){rx.push_back(0x7b);rx.push_back(c|0x80);}else rx.push_back(c);}
@@ -55,6 +59,38 @@ struct UART:Stream {
  void segment(uint8_t value,uint16_t bits,uint8_t status){data(value,bits,status);format(status);}
 };
 int main(){
+ // A complete segment, or only its trailing format, arrives between polls.
+ // Neither may be discarded by the fallback for standalone data.
+ int race_failures=0;
+ for(bool split:{false,true}){
+  UART uart;BC7215 driver(uart,0,1);BC7215AC ac(driver);ac.startCapture();
+  bc7215DataMaxPkt_t profile{};profile.bitLen=40;uint8_t status=0x12;
+  ac.setCaptureProfile(1,&profile,&status);
+  if(split)uart.format(status);
+  else uart.segment(0x35,40,status);
+  uart.rx.swap(uart.deferred);
+  if(split)uart.data(0x35,40,status);
+  CHECK(!ac.signalCaptured());
+  if(!ac.signalCaptured()||ac.sampleCount!=1||ac.sampleData[0].data[0]!=0x35||
+     ac.sampleStatus[0]!=status||!uart.rx.empty()||!uart.deferred.empty()){
+   std::cerr<<"FAIL second poll discarded "<<(split?"trailing format":"complete segment")<<"\n";
+   race_failures++;
+  }
+ }
+ // This mirrors the pending-command guard in the climate loop. The busy
+ // check itself can discover a full segment after signalCaptured returned.
+ {UART uart;BC7215 driver(uart,0,1);BC7215AC ac(driver);ac.startCapture();
+  bc7215DataMaxPkt_t profile{};profile.bitLen=40;uint8_t status=0x12;
+  ac.setCaptureProfile(1,&profile,&status);
+  CHECK(!ac.signalCaptured());
+  uart.segment(0x46,40,status);
+  if(!ac.isBusy()||!ac.isBusy()){
+   std::cerr<<"FAIL pending TX allowed with unread format\n";race_failures++;
+  }
+  CHECK(driver.dataReady()&&ac.signalCaptured()&&ac.sampleData[0].data[0]==0x46);
+  ac.resumeCapture();CHECK(!ac.isBusy());
+ }
+ CHECK(!race_failures);
  // The whole burst is already in the UART ring buffer before the first loop.
  // Remain below the production 4096-byte receive buffer, including stuffing.
  for(unsigned segments=1;segments<=4;segments++){
@@ -107,11 +143,12 @@ int main(){
   uart.data(0x35,40,0x12);CHECK(!ac.signalCaptured());
   uart.format(0x12);CHECK(!ac.signalCaptured());delay(201);
   CHECK(ac.signalCaptured()&&ac.sampleCount==1&&ac.sampleData[0].data[0]==0x35);
-  ac.resumeCapture();driver.setTx();driver.setShutDown();uart.rx={0x7a};CHECK(driver.cmdCompleted());
+  ac.resumeCapture();driver.setTx();driver.setShutDown();CHECK(driver.isBusy());
+  uart.rx={0x7a};CHECK(!driver.isBusy()&&driver.cmdCompleted());
   driver.setRx();uart.data(0x41,8,0x12);CHECK(driver.dataReady());
   bc7215DataMaxPkt_t pkt{};CHECK(driver.getData(pkt)==0x12&&pkt.bitLen==8&&pkt.data[0]==0x41);
  }
- std::cout<<"PASS real UART backlog: 1-4 segments, 32 rapid commands, REV/stuffing, pairing idle boundary, data getters, split arrival and TX ACK\n";
+ std::cout<<"PASS real UART backlog: delayed segment/format, unread format TX guard, 1-4 segments, 32 rapid commands, REV/stuffing, pairing idle boundary, data getters, split arrival and TX ACK\n";
 }
 ''')
 obj = b / 'vendor.o'

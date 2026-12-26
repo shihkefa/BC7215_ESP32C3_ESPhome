@@ -302,6 +302,13 @@ static void event_callback(const ChipDeviceEvent *event, intptr_t arg) {
 
 void MatterComponent::setup() {
   global_matter_component = this;
+  // With a saved STA the radio may already be scanning. The Gen2 boot
+  // automation also calls start_after_wifi() once a connection is ready.
+  if (network::is_connected() && !network::is_disabled()) this->start_after_wifi();
+}
+
+void MatterComponent::start_after_wifi() {
+  if (this->stack_started_ || this->is_failed() || network::is_disabled()) return;
   uint16_t discriminator;
   uint32_t passcode;
   if (!load_or_generate_commissioning_data(discriminator, passcode)) {
@@ -378,6 +385,7 @@ void MatterComponent::setup() {
 }
 
 void MatterComponent::refresh_commissioning_status() {
+  if (!this->stack_started_) return;
   if (this->is_failed()) { commissioning_window_open_ = false; return; }
   chip::DeviceLayer::PlatformMgr().LockChipStack();
   auto &server = chip::Server::GetInstance();
@@ -391,6 +399,7 @@ void MatterComponent::refresh_commissioning_status() {
   const auto fabrics = total_fabrics - (pending_add && total_fabrics > 0 ? 1 : 0);
   chip::DeviceLayer::PlatformMgr().UnlockChipStack();
   commissioning_window_open_ = open;
+  has_committed_fabric_ = fabrics != 0;
   // AddNOC already raises FabricCount while the new fabric is still pending.
   // A failed attempt can roll it back while the SDK keeps this same window
   // open for another attempt. Retain our explicit-window UI state until the
@@ -408,6 +417,7 @@ void MatterComponent::refresh_commissioning_status() {
 }
 
 void MatterComponent::maintain_commissioning_window() {
+  if (!this->stack_started_) return;
   if (this->is_failed()) return;
   const auto scheduled = chip::DeviceLayer::PlatformMgr().ScheduleWork([](intptr_t arg) {
     auto *self = reinterpret_cast<MatterComponent *>(arg);
@@ -426,6 +436,7 @@ void MatterComponent::maintain_commissioning_window() {
 }
 
 void MatterComponent::open_commissioning_window() {
+  if (!this->stack_started_) return;
   if (this->is_failed()) return;
   const auto scheduled = chip::DeviceLayer::PlatformMgr().ScheduleWork([](intptr_t arg) {
     auto *self = reinterpret_cast<MatterComponent *>(arg);
@@ -449,6 +460,7 @@ void MatterComponent::open_commissioning_window() {
 }
 
 void MatterComponent::clear_fabrics() {
+  if (!this->stack_started_) return;
   if (this->is_failed()) return;
   const auto scheduled = chip::DeviceLayer::PlatformMgr().ScheduleWork([](intptr_t arg) {
     auto *self = reinterpret_cast<MatterComponent *>(arg);
@@ -514,6 +526,7 @@ void MatterComponent::generate_commissioning_codes_() {
 }
 
 void MatterComponent::dump_config() {
+  if (!this->stack_started_) return;
   ESP_LOGCONFIG(TAG, "Matter:");
   if (this->is_failed()) {
     ESP_LOGE(TAG, "  Failed to initialize!");

@@ -69,7 +69,33 @@ int main(){
  const auto v226=App.key; values[v226]=other;values[v225]=fresh;
  App.key=fnv1a_hash_extend(0x8529ed9bU,"2026.8.2"); assert(App.key!=v226);
  migrate();assert(prefs.writes==5 && !memcmp(&values[App.key],&other,sizeof(S)));
- migrate();assert(prefs.writes==5);values.erase(v226);values.erase(v225);values.erase(App.key);
+ migrate();assert(prefs.writes==5);
+ const auto v228=App.key;values[v228]=fresh;
+ App.key=fnv1a_hash_extend(0x1cf5baacU,"2026.8.2");assert(App.key!=v228);
+ migrate();assert(prefs.writes==6 && !memcmp(&values[App.key],&fresh,sizeof(S)));
+ values[App.key]=other;migrate();assert(prefs.writes==6 && !memcmp(&values[App.key],&other,sizeof(S)));
+ const auto v229=App.key;
+ App.key=fnv1a_hash_extend(0x92f450b3U,"2026.8.2");assert(App.key!=v229);
+ migrate();assert(prefs.writes==7 && !memcmp(&values[App.key],&other,sizeof(S)) && !memcmp(&values[v229],&other,sizeof(S)));
+ values[App.key]=fresh;migrate();assert(prefs.writes==7 && !memcmp(&values[App.key],&fresh,sizeof(S)));
+ const auto v2210=App.key;
+ App.key=fnv1a_hash_extend(0x8dc009b2U,"2026.8.2");assert(App.key!=v2210);
+ migrate();assert(prefs.writes==8 && !memcmp(&values[App.key],&fresh,sizeof(S)) && !memcmp(&values[v2210],&fresh,sizeof(S)));
+ values[App.key]=other;migrate();assert(prefs.writes==8 && !memcmp(&values[App.key],&other,sizeof(S)));
+ const auto v2211=App.key;assert(v2211==96683774U);
+ App.key=fnv1a_hash_extend(0xfcef097cU,"2026.8.2");assert(App.key!=v2211);
+ migrate();assert(prefs.writes==9 && !memcmp(&values[App.key],&other,sizeof(S)) && !memcmp(&values[v2211],&other,sizeof(S)));
+ values[App.key]=fresh;migrate();assert(prefs.writes==9 && !memcmp(&values[App.key],&fresh,sizeof(S)));
+ const auto v2212=App.key;assert(v2212==2591293992U);
+ App.key=fnv1a_hash_extend(0x521637faU,"2026.8.2");assert(App.key!=v2212);
+ migrate();assert(prefs.writes==10 && !memcmp(&values[App.key],&fresh,sizeof(S)) && !memcmp(&values[v2212],&fresh,sizeof(S)));
+ values[App.key]=other;migrate();assert(prefs.writes==10 && !memcmp(&values[App.key],&other,sizeof(S)));
+ const auto t15=App.key;assert(t15==1791338582U);
+ App.key=fnv1a_hash_extend(0xd6de912aU,"2026.8.2");assert(App.key!=t15);
+ migrate();assert(prefs.writes==11 && !memcmp(&values[App.key],&other,sizeof(S)) && !memcmp(&values[t15],&other,sizeof(S)));
+ values[App.key]=fresh;migrate();assert(prefs.writes==11 && !memcmp(&values[App.key],&fresh,sizeof(S)));
+ values.erase(t15);
+ values.erase(v226);values.erase(v225);values.erase(v228);values.erase(v229);values.erase(v2210);values.erase(v2211);values.erase(v2212);values.erase(App.key);
  App.key=current;values.erase(current);prefs=Prefs();prefs.save_ok=false;migrate();
  assert(prefs.writes==1 && !prefs.syncs && !values.count(current));
  prefs=Prefs();prefs.sync_ok=false;migrate();assert(prefs.writes==1 && prefs.syncs==1 && !memcmp(&values[prior],&previous,sizeof(S)));
@@ -84,5 +110,6 @@ cpp.write_text(pre+func+post,encoding="utf8")
 exe=b/"wifi_upgrade.exe"
 run([opts.cxx,*opts.cxx_arg,"-std=c++17","-I"+str(base),str(cpp),"-o",str(exe)],check=True)
 run([str(exe)],check=True)
-print("PASS Gen2 v2.2.2 -> v2.2.3, current retained, v2.2.4 through v2.2.7 priority, absent, corrupt, legacy, save & sync failures")
+print("PASS Gen2 v2.2.2 -> v2.2.3, current retained, v2.2.4 through v2.2.12 and v2.2.14-T15 to v2.2.16 priority, absent, corrupt, legacy, save & sync failures")
+
 

@@ -7,11 +7,16 @@ using namespace esphome::bc7215a;
 struct MemoryCodes : LearnedStorage {
   std::map<unsigned, std::vector<uint8_t>> codes;
   bool fail=false;
+  int read_error=-1, writes=0;
   bool read(unsigned slot,uint8_t *data,size_t &size) override {
-    const auto it=codes.find(slot); if(it==codes.end() || it->second.size()>size)return false;
+    if (int(slot)==read_error) return false;
+    const auto it=codes.find(slot);
+    if(it==codes.end()){size=0;return false;}
+    if(it->second.size()>size)return false;
     size=it->second.size();memcpy(data,it->second.data(),size);return true;
   }
   bool write(unsigned slot,const uint8_t *data,size_t size) override {
+    writes++;
     if(fail)return false;codes[slot]={data,data+size};return true;
   }
 };
@@ -41,7 +46,9 @@ struct Fixture {
   void learn(int m,int t,int f,bool power,unsigned tag,unsigned segments=1,unsigned bits=48,bool rev=false) {
     assert(c.start_learning(m,t,f,power));
     sample(tag,m,t,f,power,segments,bits,rev);assert(c.phase_==c.LEARN&&c.learning_first_&&ir_count==0);
-    sample(tag,m,t,f,power,segments,bits,rev);assert(c.phase_==c.LISTEN&&c.code_source_==1&&c.paired_ok_);
+    sample(tag,m,t,f,power,segments,bits,rev);
+    if (c.phase_!=c.LISTEN) std::cerr<<"learning failed: tag="<<tag<<", "<<status.state<<"\n";
+    assert(c.phase_==c.LISTEN&&c.code_source_==1&&c.paired_ok_);
   }
   void command(int m,int t,int f,bool power=true) {
     static const climate::ClimateMode modes[]={climate::CLIMATE_MODE_AUTO,climate::CLIMATE_MODE_COOL,climate::CLIMATE_MODE_HEAT,climate::CLIMATE_MODE_DRY,climate::CLIMATE_MODE_FAN_ONLY};
@@ -52,6 +59,37 @@ struct Fixture {
   void ack(){driver.ack=true;c.loop();}
 };
 int main(){
+ {Fixture x;
+  x.learn(1,25,0,true,17);
+  const auto saved=x.storage.codes;
+  const int writes=x.storage.writes;
+  const auto revision=x.c.learned_revision();
+  x.storage.read_error=97;
+  for (int t : {25,26}) {
+    assert(x.c.start_learning(1,t,0,true));
+    // First fail to read the slot being replaced, then fail duplicate detection.
+    const int tag=t==25?18:17;
+    x.sample(tag);x.sample(tag);
+    assert(!x.c.is_learning()&&x.c.learned_revision()==revision&&x.c.learned_count()==1);
+    assert(x.storage.codes==saved&&x.storage.writes==writes);
+    assert(x.status.state.find("讀取原有樣本失敗")!=std::string::npos);
+  }
+  x.c.setup_learned_(); // A read error during boot must not authorize a write either.
+  assert(x.c.start_learning(1,25,0,true));x.sample(18);x.sample(18);
+  assert(x.storage.codes==saved&&x.storage.writes==writes);
+  x.storage.read_error=-1;x.c.setup_learned_();
+  assert(x.c.delete_learned_code(97));
+  x.learn(1,25,0,true,19); // A deliberate deletion may be learned again.
+  assert(x.c.learned_count()==1&&x.storage.writes==writes+2);
+  std::cout<<"PASS read failure protection: overwrite, duplicate, boot error and tombstone reuse\n";
+ }
+ {Fixture x;
+  x.learn(0,25,0,false,0);x.learn(1,25,0,true,1);x.learn(1,26,0,true,2);
+  x.c.matter_set_target_temperature(2500);assert(x.c.pending_);
+  x.sample(0,0,25,0,false);test_time+=800;x.c.loop();
+  assert(!x.c.pending_&&!x.c.current_.power&&!x.c.desired_.power&&ir_count==0);
+  std::cout<<"PASS learned OFF cancels queued ON settings\n";
+ }
  {Fixture x;
   assert(!x.c.learned_status().ir_fault);
   x.c.fault_("test probe timeout");

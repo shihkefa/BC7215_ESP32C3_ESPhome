@@ -78,7 +78,7 @@ struct Driver {
  bool cmdCompleted(){while(s->available()){int c=s->read();if(!pins[0]&&c==0x7a)complete=true;}return complete;}
 };
 struct AC {bool capture_overflow=false;int sampleCount=0;
- bool isBusy(){return false;} bool signalCaptured(){return false;}
+ bool isBusy(){return false;} bool signalCaptured(){return capture_overflow;}
  void stopCapture(){} void startCapture(){}
  void resumeCapture(){} void setCaptureProfile(int,const int*,const int*){}
 };
@@ -99,6 +99,8 @@ struct BC7215AClimate {
  struct TextSensor{void publish_state(const char*){}};
  TextSensor *match_info_=nullptr,*pairing_id_=nullptr;
  unsigned rx_recovery_stage_=0;bool rx_watch_=false;
+ struct {unsigned seq=0;const char *result="none";} ir_event_;
+ void begin_ir_event_(){ir_event_.seq++;ir_event_.result="sample";}
  unsigned code_source_=0,learning_since_=0,learned_segment_=0;
  std::recursive_mutex learning_mutex_;
  struct {struct {unsigned count=0;} raw;} learned_work_;
@@ -125,6 +127,9 @@ methods = '\n'.join(extract('BC7215AClimate::'+name) for name in
                     ('fault_(', 'log_diagnostics_(', 'begin_probe_(', 'retry_communication(', 'loop('))
 tests = r'''
 int main(){
+ {BC7215AClimate c;c.phase_=c.LISTEN;c.paired_ok_=true;c.ac.capture_overflow=true;
+  c.loop();assert(c.ir_event_.seq==1&&std::string(c.ir_event_.result)=="segments");
+  assert(c.phase_==c.LISTEN&&c.paired_ok_&&c.bus.tx.empty());}
  {BC7215AClimate c;c.startup_probe_=true;c.begin_probe_();c.advance(999);assert(c.bus.tx.empty());
   c.advance(1);c.advance(50);c.advance(1501);assert(c.phase_==c.PROBE_WAKE);
   c.bus.rx={0x7a};c.advance(2999);assert(c.bus.tx.size()==2);c.advance(1);c.advance(50);
@@ -163,7 +168,7 @@ int main(){
   assert(c.stream.rx_count==300&&has_log("omitted 44 bytes"));}
  {BC7215AClimate c;c.begin_probe_();c.advance(50);pins[0]=true;c.advance(50);
   assert(c.phase_==c.FAULT&&c.bus.tx.empty()&&pins[0]);}
- std::cout<<"PASS: 13 communication/adapter scenarios using production functions; mocked hardware\n";
+ std::cout<<"PASS: 14 communication/adapter scenarios using production functions; mocked hardware\n";
 }
 '''
 args.build_dir.mkdir(parents=True, exist_ok=True)

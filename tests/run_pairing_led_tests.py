@@ -18,27 +18,28 @@ code=r'''
 #include "gen2_panel.h"
 using namespace esphome;
 #define id(x) x
+#define ESP_LOGW(...) ((void)0)
 uint32_t ms=0xfffff000; uint32_t millis(){return ms;}
 struct In {
  bool state=false;bool has_state(){return true;}
- void turn_on(){state=true;}
+ void publish_state(bool v){state=v;}
 } ir_pair_key,smart_home_pair_key,wechat_gate;
 struct Out {
  bool lit=false;void turn_on(){lit=true;}void turn_off(){lit=false;}
 } ir_red,ir_green,wifi_red,wifi_green;
 struct Script {int n=0;void execute(){++n;}} wechat_timeout,open_matter_from_pair_key;
-struct Portal {int n=0;void request_manual_ap(){++n;}} gen2_portal;
+struct Portal {uint8_t level=gen2::DEFAULT_BRIGHTNESS;uint8_t led_brightness(){return level;}int n=0;void request_manual_ap(){++n;}} gen2_portal;
 struct Mijia {
- bool saved=false;
+ bool saved=false;uint8_t state=0;uint8_t network_state(){return state;}
  bool configured(){return saved;}
  void set_panel_diagnostic(const char*,uint32_t,uint32_t){}
 } mijia_controller;
-struct Network {bool wifi=false;bool is_connected(){return wifi;}} network_wifi;
+struct Network {bool off=true;bool is_disabled(){return off;}bool wifi=false;bool is_connected(){return wifi;}} network_wifi;
 int sensor_i2c=0;
-uint8_t result=0;
+uint32_t result=0;
 namespace esphome::gen2 {
 struct PanelDriver {
- void update(int,Mode m,bool p,bool r){result=requested_bits(m,p,r);}
+ void update(int,Mode m,bool p,bool r,bool j,uint8_t l){result=requested_bits(m,p,r,j,l);}
  const char* label(){return "";}
  uint32_t writes() const{return 0;}
  uint32_t errors() const{return 0;}
@@ -73,8 +74,15 @@ int main(){
    ms++;buttons();assert(a.next==before+(i==3) && a.pairs==paired+(i==10));
  }
  assert(a.next==1 && a.pairs==1);
+ // Holding the smart key in isolation must not start STA, AP or Matter.
+ event(two,true,100);event(two,true,9999);assert(!wechat_gate.state);
+ event(two,true,1);event(two,false,200);rest();
+ assert(!gen2_portal.n && wechat_gate.state && wechat_timeout.n==1 && !open_matter_from_pair_key.n);
+ wechat_gate.publish_state(false);
  clicks(two,3);rest();assert(!gen2_portal.n);
+ clicks(two,9);rest();clicks(two,11);rest();assert(!gen2_portal.n && !wechat_gate.state);
  clicks(two,10);rest();assert(gen2_portal.n==1 && !wechat_gate.state);
+ network_wifi.off=false;
  clicks(one,3);event(one,true,100);event(one,true,9999);
  assert(a.holds==0 && a.next==1);event(one,true,1);assert(a.holds==1);
  event(one,true,18000);event(one,false,20);rest();assert(a.holds==1 && a.next==1);
@@ -82,12 +90,56 @@ int main(){
  assert(wechat_gate.state && open_matter_from_pair_key.n==1 && gen2_portal.n==1);
  event(two,false,9000);rest();assert(open_matter_from_pair_key.n==1);
  event(two,true,100);event(two,false,10000);
- assert(wechat_timeout.n==1 && open_matter_from_pair_key.n==2);
+ assert(wechat_timeout.n==3 && open_matter_from_pair_key.n==2);
  for(int i=0;i<10;++i){event(one,true,90);event(two,true,0);event(one,false,95);event(two,false,0);}
  rest();assert(a.pairs==2 && a.next==1 && gen2_portal.n==2);
  a.pairing=true;clicks(one,10);rest();assert(a.pairs==2);
  gen2::Key roll;roll.sample(false,0xfffff010);roll.sample(true,0xfffff050);
  assert(roll.sample(true,uint32_t(0xfffff050u+10000))==gen2::Gesture::HOLD);
+ lights();assert((result>>8)==25); // normal boot
+ for (auto level:{0,10,25,50,100}) for(int n=0;n<=4;++n)
+ for(int wifi=0;wifi<2;wifi++)for(int paired=0;paired<2;paired++)
+ for(int selected=0;selected<2;selected++) for(int pairing=0;pairing<2;pairing++){
+    gen2_portal.level=level;
+    mijia_controller.state=n;mijia_controller.saved=paired;
+    network_wifi.wifi=wifi;a.selected=selected;a.pairing=pairing;lights();
+    const int net=(wifi || paired) ? (n==3?100:level) : 0;
+    const int ir=pairing?100:level;
+    assert((result>>8)==level && bool(result&16)==(n==3));
+    uint32_t sum[2]={};
+    for(uint32_t i=0;i<500;i++){
+      unsigned ir_on=0, net_on=0;
+      const uint64_t tick=uint64_t(i)*8000;
+      unsigned transitions=0;
+      for(unsigned sub=0;sub<8000;){
+        const auto d=gen2::drive(result,tick+sub,tick+sub);
+        const uint8_t on=uint8_t(~d.port);
+        assert(!(on&0xf0) && (on&3)!=3 && (on&12)!=12);
+        if(on&12)assert(bool(on&8)==(pairing ? bool(((tick+sub)/500000)&1):bool(selected)));
+        if(on&3)assert((on&3)==(wifi&&paired?(i<250?1:2):(wifi?1:2)));
+        assert(d.next_us>=gen2::MIN_EDGE_US && d.next_us<=20000);
+        unsigned len=d.next_us>8000-sub ? 8000-sub : d.next_us;
+        if(on&12)ir_on+=len;
+        if(on&3)net_on+=len;
+        sub+=len;transitions++;
+      }
+      assert(transitions<=3);
+      assert(ir_on==ir*80U);
+      if(wifi&&paired){
+        assert(net_on<=net*80U);
+        if(i%250==125)assert(net_on==net*80U);
+        if(i%250==0)assert(!net_on);
+        sum[i/250]+=net_on;
+      }else assert(net_on==net*80U);
+    }
+    if(wifi&&paired){
+      assert(sum[0]==sum[1]);
+      const int deviation=int(sum[0])-net*10000;
+      assert(deviation<5000 && deviation>-5000);
+    }
+ }
+ puts("PASS duty: 400 combinations, steady, pairing overrides, restored level, zero, non-overlap, edge spacing and breathing peaks");
+ gen2_portal.level=100;mijia_controller.state=0;
  for (int wifi=0;wifi<2;wifi++)for(int paired=0;paired<2;paired++)
  for(int selected=0;selected<2;selected++)for(int pairing=0;pairing<2;pairing++){
    network_wifi.wifi=wifi; mijia_controller.saved=paired;
@@ -113,7 +165,7 @@ int main(){
  for(uint64_t origin : {0ULL,4294967000ULL,864000000000ULL}){
   uint32_t prev=0;int levels=0;
   for(uint32_t j=0;j<250;j++){
-   auto f=gen2::drive(3,origin+j*8000,j*8000);
+   auto f=gen2::drive(gen2::requested_bits(gen2::Mode::BOTH,false,false,false,100),origin+j*8000,j*8000);
    uint32_t duty=(f.port&1)?0:f.next_us;
    assert(j<=125?duty>=prev:duty<=prev);
    if (duty!=prev)levels++;

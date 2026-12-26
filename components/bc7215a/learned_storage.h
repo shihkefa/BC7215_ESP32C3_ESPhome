@@ -11,6 +11,8 @@ namespace esphome::bc7215a {
 class LearnedStorage {
  public:
   virtual ~LearnedStorage() = default;
+  // Failed reads set size to zero only for a confirmed missing key.
+  // A storage error must never authorize replacement of an existing sample.
   virtual bool read(unsigned slot, uint8_t *data, size_t &size) = 0;
   virtual bool write(unsigned slot, const uint8_t *data, size_t size) = 0;
 };
@@ -21,7 +23,12 @@ class NvsLearnedStorage : public LearnedStorage {
   ~NvsLearnedStorage() override { if (ready_) nvs_close(handle_); }
   bool read(unsigned slot, uint8_t *data, size_t &size) override {
     char key[15] = "code";
-    return ready_ && slot_key_(slot, key) && nvs_get_blob(handle_, key, data, &size) == ESP_OK;
+    if (!ready_ || !slot_key_(slot, key)) return false;
+    size_t bytes = size;
+    const auto result = nvs_get_blob(handle_, key, data, &bytes);
+    if (result == ESP_OK) size = bytes;
+    else if (result == ESP_ERR_NVS_NOT_FOUND) size = 0;
+    return result == ESP_OK;
   }
   bool write(unsigned slot, const uint8_t *data, size_t size) override {
     char key[15] = "code";

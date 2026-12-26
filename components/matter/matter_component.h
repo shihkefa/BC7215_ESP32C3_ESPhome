@@ -22,6 +22,7 @@ namespace esphome::matter {
 class MatterComponent : public Component {
 public:
   void setup() override;
+  void start_after_wifi();
   void dump_config() override;
   float get_setup_priority() const override {
     // Must run after ESPHome's network service components. On Wi-Fi/Ethernet
@@ -39,6 +40,7 @@ public:
   void maintain_commissioning_window();
   void refresh_commissioning_status();
   bool is_commissioning_window_open() const { return commissioning_window_open_; }
+  bool has_committed_fabric() const { return has_committed_fabric_; }
 
 #ifdef USE_TEXT_SENSOR
   void set_manual_pairing_code_sensor(text_sensor::TextSensor *sensor) {
@@ -121,6 +123,7 @@ private:
   bool stack_started_{false};  // Read and written on the ESPHome main loop.
   bool manual_window_active_{false};
   bool commissioning_window_open_{false};  // Main-loop cache for UI and status LED.
+  bool has_committed_fabric_{false};  // Excludes provisional AddNOC entries.
   void generate_commissioning_codes_();
   // Defined in matter_endpoints.cpp
   bool create_endpoints_(esp_matter::node_t *node);

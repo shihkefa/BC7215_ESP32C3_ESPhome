@@ -12,7 +12,6 @@ function initLearningPage() {
   const heading = (number, title) => `<h2><span class="step-number">${number}</span>${title}</h2>`;
 
   document.title = '遙控器型號學碼 · BC7215A';
-  document.documentElement.lang = 'zh-Hant';
   if (!document.querySelector('meta[name=viewport]')) {
     const meta = document.createElement('meta');
     meta.name = 'viewport'; meta.content = 'width=device-width,initial-scale=1';
@@ -64,7 +63,7 @@ function initLearningPage() {
         <label>風速<select id="learn-fan">${options(fans)}</select></label></div><div class="buttons"><button id="learn-start" disabled>重學或新增這一組</button></div></form>
       <div id="learn-slots"></div>
     </details>
-    <footer><span>BC7215A</span><span>Gen2 v2.2.7</span></footer></main><div id="toast" class="toast" role="status"></div>`;
+    <footer><span>BC7215A</span><span>Gen2 v2.2.16</span></footer></main><div id="toast" class="toast" role="status"></div>`;
 
   for (const [i, mode] of modes.entries()) {
     const box = document.createElement('div');
@@ -94,8 +93,8 @@ function initLearningPage() {
   const bound = () => !!model && state?.remote_id === model;
   const ready = () => online && !!state?.manageable && !busy && !awaiting && !state.learning;
   function toast(message) {
-    el('toast').textContent = message; clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el('toast').textContent = '', 4500);
+    UI.put(el('toast'),message); clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => UI.put(el('toast'),''), 4500);
   }
   function readPlan() {
     const byMode = [];
@@ -133,7 +132,7 @@ function initLearningPage() {
     const id = state.remote_id;
     if (pendingBind && id === pendingBind.id) {
       model = id; name = pendingBind.name; pendingBind = null; remember();
-      el('learn-identity-status').textContent = '型號已確認。'; boundBefore = id; return;
+      UI.put(el('learn-identity-status'),'型號已確認。'); boundBefore = id; return;
     }
     if (pendingBind && Date.now() > pendingBind.until) {
       pendingBind = null; toast('模塊未確認型號，請核對後再試。');
@@ -158,7 +157,7 @@ function initLearningPage() {
     const locked = active || busy || !!pendingBind, existing = !!state?.count;
     const adopting = existing && !state.remote_id;
     const canBind = validId.test(modelInput()) && nameInput() && (!adopting || el('learn-adopt').checked);
-    el('connection').textContent = online ? '裝置已連線' : state ? '連線中斷' : '等待裝置連線';
+    UI.put(el('connection'),online ? '裝置已連線' : state ? '連線中斷' : '等待裝置連線');
     el('connection').classList.toggle('offline', !online);
     el('learn-ir-fault').hidden = !online || !state?.ir_fault;
     el('learn-adoption').hidden = !adopting;
@@ -168,8 +167,8 @@ function initLearningPage() {
     el('learn-identify-next').disabled = !manageable || !canBind || !!pendingBind;
     el('learn-edit-model').hidden = !identified;
     el('learn-edit-model').disabled = locked || !manageable;
-    el('learn-identity-status').textContent = identified ? `已確認 ${name}（${model}）。` : adopting ? '模塊已有尚未標記型號的樣本。請核對來源，或在下方碼庫管理逐筆移除。' :
-      state?.remote_id ? `模塊已登記型號識別 ${state.remote_id}。填寫品牌與型號後按「確認型號」，即可繼續收錄。` : '一台學習模塊一次收錄一個型號。';
+    UI.put(el('learn-identity-status'),identified ? `已確認 ${name}（${model}）。` : adopting ? '模塊已有尚未標記型號的樣本。請核對來源，或在下方碼庫管理逐筆移除。' :
+      state?.remote_id ? `模塊已登記型號識別 ${state.remote_id}。填寫品牌與型號後按「確認型號」，即可繼續收錄。` : '一台學習模塊一次收錄一個型號。');
     const modesSelected = checked('learn-mode-capabilities');
     for (const i of modes.keys()) el('learn-plan-mode-' + i).hidden = !modesSelected.includes(i);
     el('learn-capabilities').querySelectorAll('input').forEach(input => input.disabled = !identified || !!plan || locked);
@@ -178,34 +177,34 @@ function initLearningPage() {
     el('learn-plan-next').hidden = !!plan; el('learn-edit-plan').hidden = !plan;
     el('learn-plan-next').disabled = !manageable || !identified || !provisional;
     el('learn-edit-plan').disabled = !manageable || !identified;
-    el('learn-plan-summary').textContent = provisional ? `預計收錄 ${curriculum(provisional).length} 組，含一組獨立關機。` : '請勾選支援的模式，並為每個模式選擇至少一種風速及有效的溫度範圍。';
-    el('learn-coverage').textContent = plan && state ? `已保存 ${learned}／${planned.length} 組，尚缺 ${missing.length} 組。` : '確認收錄範圍後顯示進度。';
+    UI.put(el('learn-plan-summary'),provisional ? `預計收錄 ${curriculum(provisional).length} 組，含一組獨立關機。` : '請勾選支援的模式，並為每個模式選擇至少一種風速及有效的溫度範圍。');
+    UI.put(el('learn-coverage'),plan && state ? `已保存 ${learned}／${planned.length} 組，尚缺 ${missing.length} 組。` : '確認收錄範圍後顯示進度。');
     el('learn-progress').max = planned.length || 1; el('learn-progress').value = learned;
     const liveSlot = state?.learning && Number.isInteger(state.learning_slot) && state.learning_slot >= 0 ? state.learning_slot : null;
     const current = liveSlot !== null ? fromSlot(liveSlot) : awaiting?.target || missing[0];
-    el('learn-target').textContent = current ? label(current) : complete ? '收錄範圍已學齊' : '請先確認型號及收錄範圍';
-    el('learn-instruction').textContent = active && current ?
+    UI.put(el('learn-target'),current ? label(current) : complete ? '收錄範圍已學齊' : '請先確認型號及收錄範圍');
+    UI.put(el('learn-instruction'),active && current ?
       current.power ? '每次準備好指定設定後對準接收頭短按。請使用能從關機直接開到這個設定的訊號。' :
       '對準接收頭送出關機指令。準備第二次時先遮住接收頭，把遙控器調回開機，再對準送出關機。' :
-      instruction || (complete ? '請在下一步實測冷氣。' : '準備好遙控器後開始；頁面會跳過已保存的設定。');
-    el('learn-live-status').textContent = state?.learning ?
+      instruction || (complete ? '請在下一步實測冷氣。' : '準備好遙控器後開始；頁面會跳過已保存的設定。'));
+    UI.put(el('learn-live-status'),state?.learning ?
       (state.sample_received ? '2／2　請再發送一次相同設定。' : '1／2　請發送指定設定。') + (lastStatus ? ' ' + lastStatus : '') :
-      awaiting ? '等待模塊開始接收…' : lastStatus;
+      awaiting ? '等待模塊開始接收…' : lastStatus);
     el('learn-guide-start').disabled = !manageable || !identified || !missing.length;
-    el('learn-guide-start').textContent = learned && missing.length ? '繼續收錄缺少的設定' : '開始逐組學碼';
+    UI.put(el('learn-guide-start'),learned && missing.length ? '繼續收錄缺少的設定' : '開始逐組學碼');
     el('learn-cancel').disabled = !online || busy || !active;
-    el('learn-summary').textContent = state ? `本機共保存 ${state.count} 組。重新開啟頁面後，可從缺少的設定繼續。` : '讀取模塊的學碼進度…';
+    UI.put(el('learn-summary'),state ? `本機共保存 ${state.count} 組。重新開啟頁面後，可從缺少的設定繼續。` : '讀取模塊的學碼進度…');
     const testSlots = planned.filter(c => has(state, slotOf(c))).map(slotOf);
     const testKey = testSlots.join(',');
     if (testSignature !== testKey) {
       const prior = el('learn-test-setting').value;
-      el('learn-test-setting').replaceChildren(...testSlots.map(n => new Option(label(fromSlot(n)), String(n))));
+      el('learn-test-setting').replaceChildren(...testSlots.map(n => UI.option(label(fromSlot(n)), String(n))));
       if (prior && testSlots.includes(+prior)) el('learn-test-setting').value = prior;
       testSignature = testKey;
     }
     el('learn-test-setting').disabled = !testSlots.length || !manageable || !identified;
     el('learn-test-send').disabled = el('learn-test-setting').disabled || !climatePath || state?.source !== 1;
-    el('learn-test-status').textContent = testSlots.length && state?.source !== 1 ? '請先在下方碼庫管理選用「本機學碼庫」，再發送實測。' : '';
+    UI.put(el('learn-test-status'),testSlots.length && state?.source !== 1 ? '請先在下方碼庫管理選用「本機學碼庫」，再發送實測。' : '');
     el('learn-tested').disabled = !complete || !identified || locked;
     el('learn-export').disabled = !manageable || !identified || !complete || !el('learn-tested').checked;
     el('learn-export-samples').disabled = !manageable || !identified || !learned;
@@ -213,7 +212,7 @@ function initLearningPage() {
     const signature = JSON.stringify(profiles);
     if (sourceSignature !== signature) {
       sourceSignature = signature;
-      el('code-source').replaceChildren(...profiles.map(p => new Option(p.name, String(p.source))));
+      el('code-source').replaceChildren(...profiles.map(p => p.source < 2 ? UI.option(p.name, String(p.source)) : new Option(p.name, String(p.source))));
       lastSource = undefined;
     }
     if (lastSource !== state?.source) {
@@ -226,8 +225,8 @@ function initLearningPage() {
       slotSignature = listKey;
       el('learn-slots').replaceChildren(...known().map(n => {
         const row = document.createElement('div'), title = document.createElement('span'), button = document.createElement('button');
-        row.className = 'detail-line'; title.textContent = label(fromSlot(n)); button.textContent = '移除'; button.disabled = !manageable;
-        button.onclick = () => { if (confirm(`移除「${title.textContent}」的本機樣本？`)) action('delete', {slot:n}); };
+        row.className = 'detail-line'; UI.put(title,label(fromSlot(n))); UI.put(button,'移除'); button.disabled = !manageable;
+        button.onclick = () => { if (confirm(UI.t(`移除「${label(fromSlot(n))}」的本機樣本？`))) action('delete', {slot:n}); };
         row.append(title, button); return row;
       }));
     }
@@ -267,13 +266,13 @@ function initLearningPage() {
     } catch (error) {
       const detail = ['TypeError','TimeoutError','AbortError'].includes(error.name) ?
         '連線中斷或回覆逾時。請等候裝置重新連線，再核對目前進度。' : error.message;
-      actionError.textContent = `${actionLabels[endpoint]}：${detail}`;
+      UI.put(actionError,`${actionLabels[endpoint]}：${detail}`);
       section.append(actionError); actionError.hidden = false; return false;
     } finally { busy = false; render(); }
   }
   async function begin(target, guide) {
     if (!bound() || !ready()) return false;
-    if (has(state, slotOf(target)) && !confirm(`重新學習「${label(target)}」？保存成功後會取代原樣本。`)) return false;
+    if (has(state, slotOf(target)) && !confirm(UI.t(`重新學習「${label(target)}」？保存成功後會取代原樣本。`))) return false;
     const revision = state.revision;
     return action('start', {...target, power:target.power ? 1 : 0, remote_id:model}, () => {
       guiding = guide; awaiting = {target, revision, observed:false, since:Date.now()}; instruction = '';
@@ -353,7 +352,7 @@ function initLearningPage() {
     try {
       const codes = [];
       for (const [i, setting] of settings.entries()) {
-        el('learn-export-status').textContent = `讀取第 ${i+1}／${settings.length} 組…`;
+        UI.put(el('learn-export-status'),`讀取第 ${i+1}／${settings.length} 組…`);
         const response = await fetch('/learned/code?slot='+slotOf(setting), {cache:'no-store', signal:AbortSignal.timeout(8000)});
         if (!response.ok) throw Error('樣本讀取失敗，請確認連線後重新下載。');
         const code = await response.json();
@@ -369,10 +368,10 @@ function initLearningPage() {
       const link = document.createElement('a');
       link.href = url; link.download = model + (forProduction ? '.bc7215.json' : '.samples.bc7215.json'); link.click();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
-      el('learn-export-status').textContent = forProduction ?
+      UI.put(el('learn-export-status'),forProduction ?
         `已匯出 ${codes.length} 組。請交回 ${link.download}，以便編製內建此型號的量產 BIN。` :
-        `已匯出 ${codes.length}／${declared.length} 組待分析樣本。請交回 ${link.download}，並告知缺少或操作異常的設定。`;
-    } catch (error) { el('learn-export-status').textContent = error.message || '匯出失敗，請重試。'; }
+        `已匯出 ${codes.length}／${declared.length} 組待分析樣本。請交回 ${link.download}，並告知缺少或操作異常的設定。`);
+    } catch (error) { UI.put(el('learn-export-status'),error.message || '匯出失敗，請重試。'); }
     finally { busy = false; render(); }
   }
   el('learn-export').onclick = () => downloadPack(true);
@@ -439,6 +438,7 @@ function initLearningPage() {
     retryDelay = online ? 1100 : Math.min(retryDelay * 2, 10000);
     setTimeout(refresh, online && document.hidden && !awaiting && !state?.learning ? 5000 : retryDelay);
   }
+  UI.mount();
   render(); refresh();
 }
 if (/^\/learn\/?$/.test(location.pathname)) initLearningPage();

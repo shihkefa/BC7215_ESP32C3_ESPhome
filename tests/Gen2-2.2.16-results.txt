@@ -1,0 +1,123 @@
+[sht40]
+PASS SHT40 36 power combinations, Wi-Fi priority, both off, USB raw and corrected values, humidity unchanged
+PASS SHT40 production setup + polling: 13 timing/error cases, rollover, bounded retries, partial data discarded, 3 serial values, measurements after failure, 46 polls per case including offline USB and reconnect
+
+[wechat_mock]
+PASS BLE Wi-Fi Read + Notify: offline / AP / STA / unchanged / reconnect / disabled, 14 bytes, no fake ACK
+PASS BLE power: no initialization while off, adv, connected handle, live setting
+PASS management opt-in, 14-byte ACK priority, 20-byte status, failed notification retry and resync
+PASS Wi-Fi encryption requirement, key size, fragments, expiry, abort, commit, no replay after disconnect
+PASS: GATT, watchdog, queue, status, failure, disconnect and gate
+
+[wechat_admin]
+PASS BLE administration: lengths, 12 commands, busy/fault and unpaired states, storage failures, Matter and Mijia gates, exact 20-byte snapshot, IR outcomes
+
+[wechat_provision]
+PASS encrypted provisioning workflow: delayed pairing, UTF-8, bounds, NUL, abort, no password sent after refusal
+
+[replay]
+PASS firmware-to-mini-program replay: native read and seven snapshots in Wi-Fi transitions, initial STA on reconnect, actual firmware version, temperature and AC flags
+PASS BLE Wi-Fi Read + Notify: offline / AP / STA / unchanged / reconnect / disabled, 14 bytes, no fake ACK
+PASS BLE power: no initialization while off, adv, connected handle, live setting
+PASS management opt-in, 14-byte ACK priority, 20-byte status, failed notification retry and resync
+PASS Wi-Fi encryption requirement, key size, fragments, expiry, abort, commit, no replay after disconnect
+PASS JS-to-firmware Wi-Fi UTF-8 replay, 20-byte fragments and 64-byte test key
+PASS: GATT, watchdog, queue, status, failure, disconnect and gate
+
+[wechat_test]
+PASS: route, metadata, notify, status, signed sensor, command, ack and disconnect
+PASS: Wi-Fi on first read, same-seq STA changes, pending command, refresh, reconnect and legacy fallback
+PASS: management opt-in, 20-byte state, IR, independent draft, 12G confirmation, Matter, TX levels, LED, ACK errors and stale-session guards
+
+[wechat_scan]
+PASS: scan filtering, deduplication, MTU and routing
+
+[wifi_upgrade]
+PASS Gen2 v2.2.2 -> v2.2.3, current retained, v2.2.4 through v2.2.12 and v2.2.14-T15 to v2.2.16 priority, absent, corrupt, legacy, save & sync failures
+
+[portal]
+PASS LED endpoint: default, validation, marker, origin, busy, save, restore, no-op, flash errors, isolated preferences
+PASS radio: default low, separate settings, restore, already-off radios, busy, invalid, origin, failure and corrupt preference
+PASS manual AP timeout, renewal, credentials, WPA2 config failure and rollover
+PASS BLE direct STA validation, verified save, timeout, AP deadline, rollback, status, deferred web races, LED and power controls
+PASS Wi-Fi rollback, LAN timeout, same-SSID password, persistence errors, stale AP callbacks and legacy save route
+PASS saved STA auto boot, missing or invalid credentials off, SW2 AP only, 900s, no rearm, failed save, stale HTTP callback, rollover, DNS teardown
+PASS IR diagnostic endpoint GET, no-store, POST blocked
+PASS dedicated page, model binding, adoption confirmation and stale-client capture rejection
+PASS native HTTP statuses and queued acknowledgement for all five learning actions
+PASS production Portal: connected/AP Wi-Fi lifecycle and validation; learning routes, atomic parameters, main-loop deferral, duplicate/busy guards, cancellation, range/origin checks and raw export
+
+[board]
+PASS Gen2 board vs generated firmware: dual UART, MOD/BUSY, buttons, native USB, I2C, LEDs, four IR paths, BLE service interval
+
+[mijia]
+PASS ambient: 62 polls, 1 s repeat, 30 s samples, integer rounding and no IR
+PASS Mijia provision history: live status, command, reboot, silence, ACK, faults, clean removal, no duplicate writes, failed save/sync, corrupt marker
+PASS renewal, cooldown, joined/abnormal guards, invalid/mixed/silent frames, manual, rollover, failed TX, no IR
+PASS protection across timeout, restart, interrupted removal, save failure, extension validation
+PASS delayed 12G control: immediate IR release, strict framing, deadline, no stale or mixed pairing evidence
+PASS Mijia protocol/transport/climate: codecs, queue, duplicates, OFF, unknown, learning gates, stale/bad/partial UART, timing, pairing, silence, overflow and wraparound
+
+[core]
+PASS remote OFF priority, duplicate Matter half-degree writes, active mode and active setpoint
+PASS: core pairing, normal TX/RX, unknown fan recovery, retired feature no-op, environment, Matter batching, no IR replay
+
+[pairing_led]
+PASS duty: 400 combinations, steady, pairing overrides, restored level, zero, non-overlap, edge spacing and breathing peaks
+PASS all 16 WiFi/Mijia/IR combinations, 4s red/green PWM, non-overlap, ramp, IR cadence, long uptime and gestures
+
+[learning]
+PASS read failure protection: overwrite, duplicate, boot error and tombstone reuse
+PASS learned OFF cancels queued ON settings
+PASS model binding: legacy consent, conflict rejection, reboot persistence, active capture slot, rollback and empty-library reassignment
+PASS learning: validation, two-sample confirmation, mismatch/cancel/timeout, duplicate-state rejection, write failure, exact-match gating and delete
+PASS raw replay: four segments, REV payload/format pairing, non-byte lengths, ACK-before-gap sequencing and timeout without retransmit
+PASS complete local library: 301 states, all power/mode/temp/fan commands, compact storage, reboot without IR, known/unknown RX and corrupt/truncated record rejection
+PASS concurrency: coherent HTTP status snapshots and raw exports during main-loop learning overwrites
+PASS production reuse: generator-to-real-decoder, fresh-module recognition, all 301 factory commands, persisted profile and no per-module learning/IR on boot
+PASS per-mode production control: fresh model recognition, fixed dry defaults, explicit batched fan/temperature guards, adjustable cooling and absolute OFF
+PASS factory generator: full 301-state coverage, eight malformed/incomplete libraries rejected without replacing valid output
+PASS per-mode codebook validation: required dry and OFF, undeclared fan, duplicate mode and atomic output
+PASS NVS compatibility: read and write use the original 301 slot names
+
+[uart_backlog]
+PASS real UART backlog: delayed segment/format, unread format TX guard, 1-4 segments, 32 rapid commands, REV/stuffing, pairing idle boundary, data getters, split arrival and TX ACK
+
+[ir_compat]
+PASS UART partial RX automatic/manual recovery, exactly one TX and physical OFF priority
+PASS extended PWM pairing, restore, checksum rejection and sync, samples=7
+PASS actual V8.1 library: unknown fan -> LOW recovery x100, real LOW command match, 5 predefined temperature cases (0 unsuitable samples skipped); pairing bytes=4420
+PASS 6 synthetic malformed samples: keep state and accept next intact native sample
+PASS IR compatibility: 24 C four fans, 4 native frames, 32 short + 12 long simulated UART frames, strict pairing and rejection guards
+
+[matter_window]
+PASS Matter: uncommissioned auto-open/renew, joined/race no reopening, active session retained, clear-all reopens, error retry bounded
+
+[communication]
+PASS: 14 communication/adapter scenarios using production functions; mocked hardware
+
+[capture]
+PASS capture: 120 rapid commands, 1-4 segments, REV, noise resync, RX continuity, TX return, learning and idle fallback
+
+[idf_driver]
+PASS IDF real driver: MOD readback, RX mode, RX bytes, TX guard, IR bytes, ACK, recovery, BUSY timeout
+
+[driver_recovery]
+PASS real driver: abort/standby/wake bytes, ACK, partial RX reset and BUSY timeout; no F5 IR command
+
+[web-lang]
+PASS Web3: live switch, locale selection, storage fallback, Wi-Fi privacy, Matter visibility and confirmation, raw API, remote draft and mobile layout
+
+[web-qa]
+PASS Web radio power: default, changes, reload and no BLE activation
+PASS LED browser: all levels, busy readback, failure, reload, isolated writes
+PASS WeChat read-only state and close only, no remote start
+PASS Mijia web: network vs recent UART response, confirmed pairing request, no unsolicited browser request
+PASS browser: focused fan state synchronization, removed swing UI/requests, Matter pairing-record count, offline assets/QR, SSE states, climate/fan/buttons, Wi-Fi POST + errors, injection-safe SSIDs, unpaired/offline gating, mobile layout
+PASS learning browser: both direct paths, ordered wizard, adoption, persisted model and per-mode plan, cancellation, two-sample progress, power-off, appliance test, revision-safe export, mobile layout and actual factory build tool
+
+[web-ir_compat]
+PASS IR UI: active-only polling, 3 locales, mobile, fresh samples, gap, power off, checksum, length, JSON, persistence, injection, reset, reboots, pairing changes, no storage, no commands
+
+[web-ir_registry]
+PASS offline IR registry: 3 inputs/variants, search, mobile widths, reception-only summary, merged JSON roundtrip, duplicate-safe counts, CSV BOM/escaping, atomic malformed rejection, clear, zero external requests

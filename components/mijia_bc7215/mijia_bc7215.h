@@ -30,11 +30,11 @@ class MijiaBridge : public Component, public uart::UARTDevice {
   void receive_(uint32_t now);
   void handle_reply_(const Reply &reply, uint32_t now);
   void poll_(uint32_t now);
-  void close_window_();
+  void close_window_(bool allow_followup = false);
   void accept_reply_(const Reply &reply, uint32_t now);
   void check_pairing_reply_(uint32_t now);
   void finish_status_poll_(uint32_t now);
-  void remember_network_(bool configured);
+  void remember_network_(bool configured, bool protect);
   void flush_history_(uint32_t now);
   void publish_connection_(bool connected);
   void publish_status_(const char *status);
@@ -47,6 +47,8 @@ class MijiaBridge : public Component, public uart::UARTDevice {
   ReplyParser parser_;
   static constexpr uint32_t HISTORY_KEY = 0xBC721247U;
   static constexpr uint32_t CONFIGURED = 0x12470301U, UNCONFIGURED = 0x12470300U;
+  // One atomic record. Old configured/unconfigured values retain their meanings.
+  static constexpr uint32_t PROTECTED_ONLY = 0x12470302U;
   const char *panel_mode_{"init"};
   uint32_t panel_writes_{0}, panel_errors_{0};
   ESPPreferenceObject history_pref_;
@@ -55,7 +57,8 @@ class MijiaBridge : public Component, public uart::UARTDevice {
   uint8_t network_state_{0};
   uint8_t poll_status_{0}, pending_status_{0};
   uint32_t poll_interval_{1000}, next_poll_{0}, sent_at_{0}, last_reply_{0};
-  bool waiting_{false}, reply_started_{false}, seen_reply_{false};
+  bool waiting_{false}, seen_reply_{false};
+  uint8_t followup_prefix_{0};  // Length of a single status or presence ACK.
   bool pairing_requested_{false}, connected_{false};
   // Only clean, independent network-status polls may renew a window.
   bool protected_network_{false}, pairing_cooldown_{false};

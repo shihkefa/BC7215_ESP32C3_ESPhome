@@ -124,12 +124,20 @@ bool BC7215AClimate::decode_record_(const uint8_t *data, size_t size, LearnedRec
   out.checksum = get32(n);
   return valid_record_(out);
 }
-bool BC7215AClimate::read_learned_code(unsigned slot, LearnedRecord &out) {
+bool BC7215AClimate::read_learned_code(unsigned slot, LearnedRecord &out, bool *empty) {
   std::lock_guard<std::recursive_mutex> guard(learning_mutex_);
+  if (empty) *empty = false;
   if (!learned_storage_ || slot >= LEARNED_CAPACITY) return false;
   size_t size = sizeof(learned_bytes_);
-  return learned_storage_->read(slot, learned_bytes_, size) &&
-      decode_record_(learned_bytes_, size, out) && learned_index_(out.key) == slot;
+  if (!learned_storage_->read(slot, learned_bytes_, size)) {
+    if (empty) *empty = size == 0;
+    return false;
+  }
+  // A deleted slot contains the original encoded LearnedRecord{} tombstone.
+  static constexpr LearnedKey key{};
+  static constexpr uint8_t deleted[] = {0,0,0,0,key.temperature,key.mode,key.fan,key.power,0,0,0,0,0};
+  if (empty && size == sizeof(deleted) && !memcmp(learned_bytes_, deleted, size)) *empty = true;
+  return decode_record_(learned_bytes_, size, out) && learned_index_(out.key) == slot;
 }
 bool BC7215AClimate::write_learned_(unsigned slot, const LearnedRecord &record) {
   const size_t size = encode_record_(record, learned_bytes_);
@@ -287,23 +295,36 @@ void BC7215AClimate::cancel_learning() {
 void BC7215AClimate::received_learning_() {
   capture_(learned_verify_.raw);
   if (!valid_learned_(learned_verify_.raw)) {
+    if (!(ir_event_.status & 0x80))
+      ir_event_.result = ir_event_.bits < 8 || ir_event_.bits >= 4096 ? "length" : "header";
     status_message_("學碼訊號無效；請重新短按，保留已收到的第一份樣本");
   } else if (!learning_first_) {
     learned_work_.raw = learned_verify_.raw; learning_first_ = true; learning_since_ = millis();
     status_message_("學碼 2／2：請再次發送完全相同的完整設定；必要時先背對接收頭調整再調回");
   } else if (!same_learned_(learned_work_.raw, learned_verify_.raw)) {
+    ir_event_.result="repeat";
     status_message_("兩次訊號不同；請確認模式、溫度、風速相同後重送，或取消重學");
   } else {
     const unsigned index = learned_index_(learned_work_.key);
     const uint32_t fingerprint = learned_fingerprint_(learned_work_.raw);
+    auto read_failure = [this]() {
+      ac_->stopCapture(); restore_code_source_();
+      status_message_("讀取原有樣本失敗；未寫入，請檢查儲存空間後重試");
+    };
     for (unsigned i = 0; i < LEARNED_CAPACITY; i++) {
-      if (i != index && learned_slots_[i].present && learned_slots_[i].fingerprint == fingerprint &&
-          read_learned_code(i, learned_verify_) && same_learned_(learned_work_.raw, learned_verify_.raw)) {
+      if (i == index || !learned_slots_[i].present || learned_slots_[i].fingerprint != fingerprint) continue;
+      if (!read_learned_code(i, learned_verify_)) { read_failure(); return; }
+      if (same_learned_(learned_work_.raw, learned_verify_.raw)) {
+        ir_event_.result="ambiguous";
         status_message_("此訊號已對應另一組設定；不能用同一切換碼冒充不同狀態");
         ac_->startCapture(); return;
       }
     }
-    if (!read_learned_code(index, learned_verify_)) learned_verify_ = LearnedRecord{};
+    bool empty = false;
+    if (!read_learned_code(index, learned_verify_, &empty)) {
+      if (!empty || learned_slots_[index].present) { read_failure(); return; }
+      learned_verify_ = LearnedRecord{};
+    }
     learned_work_.checksum = learned_checksum_(learned_work_);
     if (!write_learned_(index, learned_work_)) {
       write_learned_(index, learned_verify_); // Best-effort rollback; never claim a failed save succeeded.
@@ -339,6 +360,7 @@ bool BC7215AClimate::try_factory_pairing_(const Capture &raw) {
     const auto &code = FACTORY_CODES[i];
     if (decode_factory_(code, learned_verify_) && same_learned_(raw, learned_verify_.raw)) {
       if (source && source != code.profile) {
+        ir_event_.result="ambiguous";
         status_message_("訊號對應多款量產碼包；請從學碼頁明確選擇型號"); ac_->startCapture(); return true;
       }
       source = code.profile; key = code.key;
@@ -347,6 +369,7 @@ bool BC7215AClimate::try_factory_pairing_(const Capture &raw) {
   if (!source) return false;
   if (!save_code_source_(source)) { status_message_("辨識到量產碼包，但保存選擇失敗"); ac_->startCapture(); return true; }
   restore_code_source_(); apply_key(current_, key); desired_ = current_; known_ = true;
+  ir_event_.result="paired";
   publish_settings_(); publish_learned_();
   status_message_("已辨識並選用量產碼包；不需重新學碼，請測試實際控制"); return true;
 }
@@ -354,6 +377,7 @@ void BC7215AClimate::received_learned_() {
   capture_(learned_work_.raw);
   bool found = false; LearnedKey key{};
   if (valid_learned_(learned_work_.raw)) {
+    ir_event_.result="unknown_code";
     const uint32_t fingerprint = learned_fingerprint_(learned_work_.raw);
     if (code_source_ == 1) {
       for (unsigned i = 0; i < LEARNED_CAPACITY; i++)
@@ -368,7 +392,14 @@ void BC7215AClimate::received_learned_() {
       }
     }
   }
-  if (found) { rx_watch_ = false; apply_key(current_, key); known_ = true; if (!pending_) desired_ = current_; }
+  if (found) {
+    ir_event_.result="ok";
+    ir_event_.power = key.power ? 1 : 0;
+    if (key.power) {
+      ir_event_.temperature=key.temperature; ir_event_.mode=key.mode; ir_event_.fan=key.fan;
+    }
+    rx_watch_ = false; apply_key(current_, key); known_ = true; sync_remote_(!key.power);
+  }
   else known_ = false; // Unlearned frames may have changed the actual appliance.
   publish_settings_(); listen_();
   status_message_(found ? "收到碼包內的遙控訊號；已同步設定" : "收到碼包尚未收錄的訊號；保留顯示值，實際狀態未知");

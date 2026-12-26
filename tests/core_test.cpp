@@ -31,6 +31,34 @@ struct Fixture {
 
 };
 int main() {
+{Fixture x;
+   x.c.matter_set_target_temperature(2600);
+   test_time+=300;x.sample(0,25,1,0,0);test_time+=750;x.c.loop();
+   assert(!x.c.pending_&&!x.c.matter_command_debounce_&&!x.c.current_.power&&!x.c.desired_.power&&ir_count==0);
+   x.c.matter_set_power(true);test_time+=700;x.c.loop();
+   assert(x.c.phase_==x.c.TX_ON&&x.c.active_.temperature==25&&ir_count==1);}
+for(int step : {-1,1}) {
+   Fixture x;const int raw=2500+50*step;
+   x.c.matter_set_target_temperature(raw);
+   test_time+=400;x.c.matter_set_target_temperature(raw);x.c.loop();
+   assert(x.c.pending_&&x.c.desired_.temperature==25+step&&ir_count==0);
+   test_time+=300;x.c.loop();assert(x.c.phase_==x.c.TX_SETTINGS&&ir_count==1&&sent_t==25+step);
+   x.c.matter_set_target_temperature(raw);assert(!x.c.pending_);
+   x.ac.tx_busy=false;x.c.loop();test_time+=1000;x.c.loop();
+   assert(x.c.current_.temperature==25+step&&ir_count==1);
+   // When the user makes a later, distinct adjustment, direction follows the latest state.
+   x.c.matter_set_target_temperature(raw);assert(x.c.desired_.temperature==25);}
+{Fixture x;
+   x.c.matter_set_system_mode(4);test_time+=400;x.c.matter_set_power(true);
+   test_time+=300;x.c.loop();assert(x.c.phase_==x.c.TX_SETTINGS&&x.c.active_.mode==2&&ir_count==1);
+   x.c.matter_set_power(true);assert(!x.c.pending_);
+   x.ac.tx_busy=false;x.c.loop();test_time+=1000;x.c.loop();
+   assert(x.c.current_.mode==2&&x.c.matter_system_mode()==4&&ir_count==1);}
+{Fixture x;
+   x.c.matter_set_target_temperature(2800);test_time+=700;x.c.loop();
+   x.c.matter_set_target_temperature(2750);
+   assert(x.c.active_.temperature==28&&x.c.desired_.temperature==27);}
+std::cout<<"PASS remote OFF priority, duplicate Matter half-degree writes, active mode and active setpoint\n";
 {Fixture x;x.c.current_.power=false;x.c.desired_.power=true;x.c.begin_command_();
    assert(x.c.phase_==x.c.TX_ON&&ir_count==1);
    x.ac.tx_busy=false;test_time+=100;const auto ack_at=test_time;x.c.loop();

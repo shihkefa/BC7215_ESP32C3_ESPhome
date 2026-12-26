@@ -140,9 +140,123 @@ static void check_provisioning_memory() {
   std::cout<<"PASS Mijia provision history: live status, command, reboot, silence, ACK, faults, clean removal, no duplicate writes, failed save/sync, corrupt marker\n";
 }
 
+static void check_reboot_guard() {
+  for (uint8_t state : {4, 5, 6, 7}) {
+    BridgeFixture x;
+    network_poll(x, state);
+    for (int i=0; i<3; ++i) network_poll(x, 1);
+    assert(!x.bridge.configured() && x.bridge.protected_network_ && !x.bridge.auto_pair_count_);
+    BridgeFixture reboot(true);
+    assert(!reboot.bridge.configured() && reboot.bridge.protected_network_ && !reboot.recent.state);
+    for (int i=0; i<3; ++i) network_poll(reboot, 1);
+    assert(!reboot.bridge.auto_pair_count_);
+    network_poll(reboot, 2); network_poll(reboot, 2);
+    BridgeFixture interrupted(true);
+    assert(interrupted.bridge.protected_network_);
+    for (int i=0; i<3; ++i) network_poll(interrupted, 2);
+    BridgeFixture cleared(true);
+    assert(!cleared.bridge.protected_network_);
+    for (int i=0; i<3; ++i) network_poll(cleared, 1);
+    assert(cleared.bridge.auto_pair_count_ == 1 && ir_count == 0);
+  }
+  {BridgeFixture x;
+   const auto before = preferences;
+   x.poll(); x.reply(packet({1,0xa0,4,1,0,255,2}));
+   assert(!x.bridge.protected_network_ && !x.recent.state && preferences==before);
+   x.poll(); x.reply(packet({1,0xa0,4,255,255,255,255}));
+   assert(!x.bridge.protected_network_ && x.recent.state && preferences==before);
+   for (int i=0; i<3; ++i) network_poll(x, 1);
+   assert(x.bridge.auto_pair_count_==1 && !x.c.pending_ && !ir_count);}
+  {BridgeFixture x;
+   x.poll(); x.reply(packet({1,0xa0,4,255,1,0,255}));
+   BridgeFixture reboot(true);
+   assert(reboot.bridge.protected_network_ && !reboot.bridge.configured() && ir_count==0);}
+  {BridgeFixture x;
+   network_poll(x,4);
+   preference_save_ok=false;
+   for (int i=0; i<3; ++i) network_poll(x,1);
+   assert(x.bridge.history_dirty_ && !x.bridge.configured() && x.bridge.protected_network_);
+   preference_save_ok=true;
+   test_time+=30001; x.bridge.loop();
+   BridgeFixture reboot(true);
+   assert(!x.bridge.history_dirty_ && reboot.bridge.protected_network_ && !reboot.bridge.configured());}
+  std::cout<<"PASS protection across timeout, restart, interrupted removal, save failure, extension validation\n";
+}
+
+static void check_delayed_second_frame() {
+  const auto status=packet({1,0xaa,1,4});
+  const auto control=packet({1,1,30,1,3,255});
+  for (auto first : {status, packet({1,255,255,255,255}), packet({1,255,255,255,255,255})}) {
+    BridgeFixture x; x.poll(); x.reply(first,10);
+    assert(!x.c.external_uart_window_ && !x.bridge.waiting_ && !x.c.pending_);
+    x.reply(control,25);
+    assert(x.bridge.accepted_controls_==1 && x.c.pending_ && x.c.desired_.temperature==30);
+    x.reply(packet({1,0,255,255,255,255}),15);
+    assert(x.bridge.accepted_controls_==1 && x.c.desired_.power && !x.c.external_uart_window_);
+  }
+  {BridgeFixture x; x.poll(); x.reply(status);
+   x.reply(packet({1,1,24,1,1}),30);
+   assert(x.c.pending_ && x.c.desired_.temperature==24 && x.bridge.accepted_controls_==1);}
+  {BridgeFixture x; test_time=0xfffffff0U; x.bridge.next_poll_=test_time;
+   x.bridge.loop(); x.reply(status,10);
+   x.reply({control.begin(),control.begin()+3},20,false);
+   x.reply({control.begin()+3,control.end()},114); // 150 ms from poll, across rollover
+   assert(x.c.pending_ && x.c.desired_.temperature==30 && x.bridge.accepted_controls_==1);}
+  for (int issue=0; issue<7; ++issue) {
+    BridgeFixture x; network_poll(x,1); network_poll(x,1);
+    x.poll(); x.reply(packet({1,0xaa,1,1}),10);
+    auto bytes=control;
+    if (issue==0) bytes.insert(bytes.begin(),0x55);
+    if (issue==1) bytes.back()^=1;
+    if (issue==2) bytes.push_back(0);
+    if (issue==3) bytes=packet({1,0xaa,1,1});
+    if (issue==4) bytes={1,1,25,1,1,29,0}; // Only its six-byte prefix is valid.
+    if (issue==5) bytes.resize(3);
+    x.reply(bytes,issue==6 ? 135 : 25); // Last case starts at 151 ms.
+    test_time+=160; x.bridge.loop();
+    assert(!x.bridge.accepted_controls_ && !x.c.pending_ && !ir_count);
+    assert(!x.bridge.auto_pair_count_ && !x.bridge.timeout_polls_ && !x.bridge.protected_network_);
+  }
+  {BridgeFixture x; x.poll(); x.reply(status);
+   x.bridge.start_pairing(); x.bridge.loop(); x.reply(control,20);
+   assert(!x.c.pending_ && !x.bridge.accepted_controls_);}
+  {BridgeFixture x; x.poll(); x.reply(packet({1,1,23,1,1,255}));
+   x.reply(control,20);
+   assert(x.bridge.accepted_controls_==1 && x.c.desired_.temperature==23);}
+  std::cout<<"PASS delayed 12G control: immediate IR release, strict framing, deadline, no stale or mixed pairing evidence\n";
+}
+
+static void check_ambient_cadence() {
+  BridgeFixture x;
+  sensor::Sensor room;
+  x.c.set_temperature_sensor(&room);
+  x.c.setup_environment_sensors_();
+  assert(x.bridge.poll_interval_==1000u);
+  room.publish_state(31.8f);
+  x.poll();
+  for(unsigned sec=0;sec<62;++sec) {
+    if (sec) {
+      test_time+=999;
+      x.bridge.loop();
+      assert(x.mbus.tx.size()==sec*10);
+      if (sec==30) room.publish_state(31.9f);
+      if (sec==60) room.publish_state(31.4f);
+      ++test_time;
+      x.bridge.loop();
+    }
+    assert(x.mbus.tx.size()==(sec+1)*10);
+    assert(x.mbus.tx[sec*10+5]==(sec<60?32:31));
+    assert(x.mbus.tx[sec*10+9]==add8(&x.mbus.tx[sec*10],9));
+  }
+  assert(ir_count==0);
+  std::cout<<"PASS ambient: 62 polls, 1 s repeat, 30 s samples, integer rounding and no IR\n";
+}
 int main() {
+  check_ambient_cadence();
   check_provisioning_memory();
   check_auto_pairing();
+  check_reboot_guard();
+  check_delayed_second_frame();
   {BridgeFixture x;x.c.known_=false;x.c.current_.temperature=26;x.poll();
    const auto &tx=x.mbus.tx;
    assert(tx.size()==10&&tx[1]==0xff&&tx[2]==26&&tx[3]==0xff&&tx[4]==0xff);

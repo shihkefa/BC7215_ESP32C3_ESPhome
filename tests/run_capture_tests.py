@@ -26,7 +26,7 @@ struct Driver{
  std::deque<Frame> q;unsigned rx=0,tx=0,clears=0;bool busy=false;
  void setRx(){rx++;}void setTx(){tx++;}void setRxMode(int){}
  void clrData(){clears++;if(!q.empty())q.pop_front();}void clrFormat(){}
- bool formatReady(){return !q.empty();}bool dataReady(){return false;}bool isBusy(){return busy;}
+ bool formatReady(){return !q.empty();}bool dataReady(){return false;}bool dataOnlyReady() const {return false;}bool isBusy(){return busy;}
  void getFormat(bc7215FormatPkt_t &f){f.tag=q.front().value;}
  uint8_t getData(bc7215DataMaxPkt_t &d){auto f=q.front();q.pop_front();d.bitLen=f.bits;d.data[0]=f.value;return f.status;}
 };

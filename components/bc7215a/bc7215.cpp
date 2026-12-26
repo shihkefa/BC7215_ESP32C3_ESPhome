@@ -121,7 +121,11 @@ void BC7215::serviceRxMode()
 bool BC7215::isBusy()
 {
 	statusUpdate();
-	return ((modPin == -2) || ((modPin >= 0) && (digitalRead(modPin) == LOW))) ? !bc7215Status.cmdComplete : bc7215Status.pktStarted;
+	if ((modPin == -2) || ((modPin >= 0) && (digitalRead(modPin) == LOW)))
+		return !bc7215Status.cmdComplete;
+	// statusUpdate may itself have just prefetched a complete segment.
+	// Switching to TX now would clear that unread segment in setTx().
+	return bc7215Status.pktStarted || bc7215Status.formatPktReady;
 }
 
 

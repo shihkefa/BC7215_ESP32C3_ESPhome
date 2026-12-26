@@ -15,9 +15,12 @@ header=re.sub(r'#include "esphome/[^\"]+"','#include "host_framework.h"',header)
 (b/'bc7215a_climate.h').write_text(header,encoding='utf-8')
 for n in ['bc7215a_climate.cpp','bc7215a_learning.cpp']:
     (b/n).write_text((c/n).read_text(encoding='utf-8').replace('#include "esphome/core/log.h"','#include "host_framework.h"'),encoding='utf-8')
-shutil.copyfile(root/'tests/host_framework.h',b/'host_framework.h')
+framework = (root/'tests/host_framework.h').read_text(encoding='utf-8')
+framework = framework.replace('inline int digitalRead(int) { return 0; }',
+                              'inline int pins[2]{}; inline int digitalRead(int n) { return pins[n]; }')
+(b/'host_framework.h').write_text(framework, encoding='utf-8')
 shutil.copyfile(root/'tests/vendor_core_test.cpp',b/'vendor_core_test.cpp')
-(b/'Arduino.h').write_text('#pragma once\n#include "host_framework.h"\n#define HIGH 1\n#define INPUT 0\n#define OUTPUT 1\ninline void pinMode(int,int){}\ninline void digitalWrite(int,int){}\n',encoding='utf-8')
+(b/'Arduino.h').write_text('#pragma once\n#include "host_framework.h"\n#define HIGH 1\n#define INPUT 0\n#define OUTPUT 1\ninline void pinMode(int,int){}\ninline void digitalWrite(int p,int v){pins[p]=v;}\n',encoding='utf-8')
 (b/'Stream.h').write_text('#pragma once\n#include "host_framework.h"\n',encoding='utf-8')
 obj=b/'vendor.o';exe=b/'vendor_core_test.exe'
 # Keep the obfuscated .c compiled as C, as it is on the target.

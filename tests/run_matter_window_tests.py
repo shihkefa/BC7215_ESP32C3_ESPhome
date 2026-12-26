@@ -38,21 +38,26 @@ int ScheduleWork(void(*f)(intptr_t),intptr_t a){if(fail)return 1;queue.push_back
 Platform&PlatformMgr(){static Platform p;return p;}}
 }
 struct Sensor {std::string state;int updates=0;void publish_state(std::string s){state=s;updates++;}};
-struct MatterComponent {Sensor *commissioning_status_sensor_;bool commissioning_window_open_=false;bool manual_window_active_=false;uint8_t manual_window_fabric_count_=0;bool failed=false;bool is_failed(){return failed;}
+struct MatterComponent {Sensor *commissioning_status_sensor_;bool commissioning_window_open_=false;bool has_committed_fabric_=false;bool manual_window_active_=false;uint8_t manual_window_fabric_count_=0;bool stack_started_=false;bool failed=false;bool is_failed(){return failed;}
 void defer_to_main_loop(std::function<void()>f){main_queue.push_back(f);}
 void schedule_fabric_sensor_update(){fabric_sensor_updates++;}
 void clear_fabrics();void refresh_commissioning_status();void open_commissioning_window();void maintain_commissioning_window();};
 void drain(){auto q=std::move(queue);queue.clear();for(auto f:q)f();auto m=std::move(main_queue);main_queue.clear();for(auto f:m)f();}
 '''
 test=r'''
-int main(){Sensor sensor;MatterComponent c{&sensor};c.refresh_commissioning_status();assert(sensor.state.find("準備中")!=std::string::npos);
+int main(){Sensor sensor;MatterComponent c{&sensor};
+ c.open_commissioning_window();c.maintain_commissioning_window();c.clear_fabrics();c.refresh_commissioning_status();
+ assert(queue.empty()&&main_queue.empty()&&!sensor.updates&&!opens&&!clears);
+ c.stack_started_=true;c.refresh_commissioning_status();assert(sensor.state.find("準備中")!=std::string::npos);
 c.maintain_commissioning_window();assert(!open);drain();assert(open&&seconds==900&&opens==1);
 c.maintain_commissioning_window();drain();assert(opens==1); // Keep an active session intact.
 pending_add=true;fabrics=1;c.refresh_commissioning_status();assert(sensor.state.find("配對紀錄 0 組")!=std::string::npos&&sensor.state.find("尚未完成 Matter 配對")!=std::string::npos);
+assert(!c.has_committed_fabric_);
 // A failed first attempt rolls back; QR-visible state remains uncommissioned.
 pending_add=false;fabrics=0;c.refresh_commissioning_status();assert(sensor.state.find("配對紀錄 0 組")!=std::string::npos);
 open=false;c.maintain_commissioning_window();drain();assert(open&&opens==2); // Renew expired window.
 fabrics=1;open=false;c.maintain_commissioning_window();drain();assert(!open&&opens==2&&sensor.state.find("配對紀錄 1 組")!=std::string::npos&&sensor.state.find("已完成 Matter 配對")!=std::string::npos);
+assert(c.has_committed_fabric_);
 fabrics=0;c.maintain_commissioning_window();fabrics=1;drain();assert(!open&&opens==2); // Join raced with queue.
 c.open_commissioning_window();drain();assert(open&&opens==3&&c.manual_window_active_&&sensor.state.find("手動15分鐘")!=std::string::npos); // Explicit new-family window.
 c.maintain_commissioning_window();drain();assert(open&&opens==3);
@@ -72,6 +77,7 @@ fail=false;fabrics=0;fail_open=true;c.maintain_commissioning_window();drain();as
 fail_open=false;c.failed=true;c.maintain_commissioning_window();assert(queue.empty());
 c.failed=false;fabrics=3;open=true;c.clear_fabrics();assert(fabrics==3);drain();assert(fabrics==0&&!open&&clears==1);drain();assert(open&&sensor.state.find("配對紀錄 0 組")!=std::string::npos&&sensor.state.find("尚未完成 Matter 配對")!=std::string::npos);
 fabrics=2;fail_clear=true;c.clear_fabrics();drain();drain();assert(fabrics==2&&!open&&sensor.state.find("配對紀錄 2 組")!=std::string::npos);
+assert(c.has_committed_fabric_);
 fail_clear=false;fail=true;c.clear_fabrics();assert(queue.empty()&&clears==2);
 fail=false;c.failed=true;c.clear_fabrics();assert(queue.empty()&&clears==2);
 std::cout<<"PASS Matter: uncommissioned auto-open/renew, joined/race no reopening, active session retained, clear-all reopens, error retry bounded\n";}

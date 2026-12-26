@@ -29,5 +29,16 @@ interval:
           const auto mode = gen2::panel_mode(id(network_wifi).is_connected(), id(mijia_controller).configured());
           const bool ir_pair = id(ac_controller).remote_pairing();
           const bool selected = id(ac_controller).remote_selected();
-          panel.update(id(sensor_i2c), mode, ir_pair, selected);
+          const auto level = id(gen2_portal).led_brightness();
+          const bool joining = id(mijia_controller).network_state() == 3;
+          panel.update(id(sensor_i2c), mode, ir_pair, selected, joining, level);
           id(mijia_controller).set_panel_diagnostic(panel.label(), panel.writes(), panel.errors());
+          static uint32_t last_led_log = 0;
+          const uint32_t now_led = millis();
+          if (uint32_t(now_led - last_led_log) >= (last_led_log ? 60000U : 5000U)) {
+            last_led_log = now_led;
+            ESP_LOGW("panel", "LED level=%u net=%s ir_selected=%u ir_pair=%u mijia=%u joining=%u writes=%lu io_err=%lu",
+                     unsigned(level), panel.label(), unsigned(selected), unsigned(ir_pair),
+                     unsigned(id(mijia_controller).configured()), unsigned(joining),
+                     (unsigned long)panel.writes(), (unsigned long)panel.errors());
+          }

@@ -134,7 +134,7 @@ public:
 
 	/**
 	 * Check if BC7215 in busy receiving or sending
-	 * @return true if receiving started but 0x7a is not received yet, or sending is not completed
+	 * @return true during reception, while a complete format is unread, or until TX is acknowledged
 	 */
 	bool isBusy();
 
@@ -198,6 +198,15 @@ public:
 		 * @return true if complete format packet is available
 		 */
 		bool formatReady();
+
+		/**
+		 * Inspect the same receive snapshot as the preceding formatReady().
+		 * A second UART poll here could complete a new format packet just
+		 * before the caller clears what it thinks is data alone.
+		 */
+		bool dataOnlyReady() const {
+			return bc7215Status.dataPktReady && !bc7215Status.formatPktReady;
+		}
 		
 		/**
 		 * Clear format packet buffer
