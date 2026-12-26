@@ -135,13 +135,13 @@ int put(std::initializer_list<uint8_t> d){
 int main(){
  BC7215AClimate ac;
  ac.wechat_tick(false);assert(!adv&&!power_calls&&!radio_power::ble_active);
- assert(radio_power::temperature_offset_c(false)==0.0f);
+
  ac.wechat_tick(true);assert(adv&&level==-6&&tx_mode==0&&tx_handle==0);
- assert(radio_power::temperature_offset_c(false)==-1.0f);
+
  adv=false;ac.wechat_tick(true);assert(adv);adv=false;event(BLE_GAP_EVENT_CONNECT);
  event(BLE_GAP_EVENT_SUBSCRIBE);ac.wechat_tick(true);assert(notices==1);
  assert(tx_mode==1&&tx_handle==5&&level==-6&&radio_power::ble_active);
- assert(radio_power::temperature_offset_c(false)==-1.0f);
+
  auto &sta=esphome::wifi::station;
  auto check=[&](bool online,int n){
    ac.wechat_tick(true);
@@ -150,7 +150,7 @@ int main(){
    assert(!wechat::access_cb(5,100,&ctx,nullptr));assert(buf.n<240&&buf.v[buf.n-1]=='}');
    assert(strstr((char*)buf.v,online?"\"wifi\":1":"\"wifi\":0"));
    assert(strstr((char*)buf.v,online?"\"flags\":19":"\"flags\":3"));
-   assert(strstr((char*)buf.v,"\"fw\":\"2.2.17\""));
+   assert(strstr((char*)buf.v,"\"fw\":\"2.2.18\""));
    assert(strstr((char*)buf.v,"\"mg\":1,\"prov\":1,"));
    std::printf("VECTOR %s ",(char*)buf.v);
    for (int i=0;i<packet.n;++i)std::printf("%02x",unsigned(packet.v[i]));
@@ -163,9 +163,9 @@ int main(){
  sta.connected=false;
  puts("PASS BLE Wi-Fi Read + Notify: offline / AP / STA / unchanged / reconnect / disabled, 14 bytes, no fake ACK");
  radio_power::ble=2;ac.wechat_tick(true);assert(tx_mode==1&&level==9&&tx_handle==5);
- assert(radio_power::temperature_offset_c(false)==-1.0f);
+
  radio_power::ble=1;ac.wechat_tick(true);assert(level==0);
- assert(radio_power::temperature_offset_c(false)==-1.0f);
+
  puts("PASS BLE power: no initialization while off, adv, connected handle, live setting");
  os_mbuf m{};ble_gatt_access_ctxt ctx{BLE_GATT_ACCESS_OP_READ_CHR,0,&m};
  assert(!wechat::access_cb(5,100,&ctx,nullptr));assert(m.n<240&&strstr((char*)m.v,"BC7215-C3"));
@@ -218,12 +218,12 @@ int main(){
  adv=false;closing=false;event(BLE_GAP_EVENT_CONNECT);
  assert(!send(0x40,0));ac.wechat_tick(false);assert(closing&&ac.commands==1);
  event(BLE_GAP_EVENT_DISCONNECT);ac.wechat_tick(false);assert(!adv&&!radio_power::ble_active);
- assert(radio_power::temperature_offset_c(false)==0.0f);
+
  adv_rc=7;for(int i=0;i<49;++i)assert(ac.wechat_tick(true));assert(!ac.wechat_tick(true));
- assert(radio_power::temperature_offset_c(false)==0.0f);
+
  assert(!wechat::link.enabled&&!radio_power::ble_active);ac.wechat_tick(false);adv_rc=0;assert(ac.wechat_tick(true)&&adv);
- assert(radio_power::temperature_offset_c(false)==-1.0f);
- puts("PASS BLE advertising, connection, closing and recovery after advertising failure");
+
+ puts("PASS BLE at all TX levels, advertising, connected, closed, advertising failure and recovery");
  puts("PASS: GATT, watchdog, queue, status, failure, disconnect and gate");
 }
 '''

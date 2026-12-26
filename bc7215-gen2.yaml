@@ -22,7 +22,7 @@ esphome:
           esphome::bc7215a::wechat::admin_portal = id(gen2_portal);
           esphome::bc7215a::wechat::admin_mijia = id(mijia_controller);
           id(wechat_gate).publish_state(false);
-          ESP_LOGW("panel", "Gen2 2.2.17 boot: Wi-Fi=%s, AP=off, WeChat BLE=off (SW2 only)",
+          ESP_LOGW("panel", "Gen2 2.2.18 boot: Wi-Fi=%s, AP=off, WeChat BLE=off (SW2 only)",
                    id(network_wifi).is_disabled() ? "off" : "saved-sta");
       # Continue normal setup offline. Start CHIP exactly once, after the first
       # successful STA connection, then publish the current IR and sensor state.

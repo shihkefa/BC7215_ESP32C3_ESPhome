@@ -1178,7 +1178,7 @@ void BC7215AClimate::loop() {
       driver_->setShutDown();
       phase_ = PROBE;
       since_ = millis();
-      ESP_LOGW(TAG, "Gen2 2.2.17 TX3 RX4 PROBE F7 00: writes=%lu, write-start delta=%lu us (software timing)",
+      ESP_LOGW(TAG, "Gen2 2.2.18 TX3 RX4 PROBE F7 00: writes=%lu, write-start delta=%lu us (software timing)",
                (unsigned long) (stream_->tx_count - probe_tx_start_),
                (unsigned long) stream_->write_delta_us);
       log_diagnostics_();
@@ -1188,7 +1188,7 @@ void BC7215AClimate::loop() {
   if (phase_==PROBE) {
     if (driver_->cmdCompleted()) {
       startup_probe_ = startup_retry_ = false;
-      ESP_LOGW(TAG, "Gen2 2.2.17 PROBE received 7A; RX bytes=%lu",
+      ESP_LOGW(TAG, "Gen2 2.2.18 PROBE received 7A; RX bytes=%lu",
                (unsigned long) (stream_->rx_count - probe_rx_start_));
       driver_->setRx(); delay(50); driver_->setTx();
       if (code_source_) {
@@ -1218,7 +1218,7 @@ void BC7215AClimate::loop() {
       const auto received = stream_->rx_count - probe_rx_start_;
       if (startup_probe_ && !startup_retry_ && received == 0 && !stream_->io_error && !driver_->io_error) {
         startup_retry_ = true;
-        ESP_LOGW(TAG, "Gen2 2.2.17 startup: no response, one delayed probe only");
+        ESP_LOGW(TAG, "Gen2 2.2.18 startup: no response, one delayed probe only");
         begin_probe_();
         return;
       }
@@ -1278,7 +1278,7 @@ void BC7215AClimate::loop() {
   service_rx_watch_();
 }
 void BC7215AClimate::dump_config() {
-  ESP_LOGCONFIG(TAG, "BC7215A Gen2 ESPHome v2.2.17 BLE + Matter; library %s", ac_ ? ac_->getLibVer() : "?");
+  ESP_LOGCONFIG(TAG, "BC7215A Gen2 ESPHome v2.2.18 BLE + Matter; library %s", ac_ ? ac_->getLibVer() : "?");
   LOG_PIN("  MOD: ", mod_); LOG_PIN("  BUSY: ", busy_);
   this->check_uart_settings(19200, 2, uart::UART_CONFIG_PARITY_NONE, 8);
 }

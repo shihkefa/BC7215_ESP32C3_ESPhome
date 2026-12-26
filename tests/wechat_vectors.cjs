@@ -27,7 +27,7 @@ const mg=samples[0][0].mg===1
 assert.deepEqual(writes,[])
 assert.equal(page.data.wifiText,expected[0])
 samples.forEach(([meta,hex],i)=>{
- assert.equal(meta.fw,'2.2.17')
+ assert.equal(meta.fw,'2.2.18')
  assert.equal(meta.wifi,Number(expected[i]==='已連接'))
  assert.equal(meta.seq,0)
  const frame=Buffer.from(hex,'hex')
@@ -53,7 +53,7 @@ if(mg){
 page.onUnload()
 assert.deepEqual(writes,mg?[[0x45],[8]]:[[8]])
 open();read(samples[2][0])
-assert.equal(page.data.fw,'2.2.17')
+assert.equal(page.data.fw,'2.2.18')
 assert.equal(page.data.wifiText,'已連接')
 assert.equal(page.data.m,null)
 page.onUnload()

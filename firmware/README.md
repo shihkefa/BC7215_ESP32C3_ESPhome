@@ -1,13 +1,13 @@
-# BC7215 Gen2 v2.2.17 韌體下載與燒錄
+# BC7215 Gen2 v2.2.18 韌體下載與燒錄
 
-**僅供單 USB-C、ESP32-C3-MINI-1、4 MB 的 Gen2 一體板。** 已安裝 v2.2.17 的成品可直接看[配網與操作說明](../README.md)。這兩個檔案只更新 ESP32-C3，不能刷入米家 12G、BC7215A 或雙 USB-C 手工板。
+**僅供單 USB-C、ESP32-C3-MINI-1、4 MB 的 Gen2 一體板。** 已安裝 v2.2.18 的成品可直接看[配網與操作說明](../README.md)。這兩個檔案只更新 ESP32-C3，不能刷入米家 12G、BC7215A 或雙 USB-C 手工板。
 
 ## 選擇檔案
 
 | 使用情況 | 下載 | 檔案大小 |
 |---|---|---:|
-| 空白 Gen2 首次安裝 | [Factory BIN](bc7215-gen2-v2.2.17.factory.bin) | 1,826,928 bytes |
-| 已有相容 Gen2 韌體，透過 ESPHome OTA 升級 | [OTA BIN](bc7215-gen2-v2.2.17.ota.bin) | 1,761,392 bytes |
+| 空白 Gen2 首次安裝 | [Factory BIN](bc7215-gen2-v2.2.18.factory.bin) | 1,826,928 bytes |
+| 已有相容 Gen2 韌體，透過 ESPHome OTA 升級 | [OTA BIN](bc7215-gen2-v2.2.18.ota.bin) | 1,761,392 bytes |
 
 點進 BIN 後選「Download raw file」。從專案 ZIP 解壓縮時，兩個檔案都在 `firmware/`。用 [SHA-256 校驗碼](SHA256SUMS.txt) 比對下載內容。Windows 可在檔案所在的資料夾開啟 PowerShell，執行 `Get-FileHash -Algorithm SHA256 .\*.bin`。
 
@@ -15,20 +15,20 @@
 
 1. 確認板型和供電，按住靠近銀色電容的 **SW1**，用支援資料傳輸的 USB-C 線接上電腦。電腦辨識到序列埠後放開。
 2. 在 Chrome 或 Edge 開啟 [ESPHome Web](https://web.esphome.io/)，按 **CONNECT**，選取新出現的序列埠。
-3. 按 **INSTALL**，選擇 `bc7215-gen2-v2.2.17.factory.bin`，等候完成。若使用 esptool，完整 Factory 映像從 `0x0` 寫入。
+3. 按 **INSTALL**，選擇 `bc7215-gen2-v2.2.18.factory.bin`，等候完成。若使用 esptool，完整 Factory 映像從 `0x0` 寫入。
 4. 放開兩鍵，再拔插電源。確認 PWR 白燈亮起。未配網時，連按 SW2 十下開啟熱點，連接 `bc7215-gen2-xxxxxx`，密碼 `12345678`，開啟 [Wi-Fi 設定](http://192.168.4.1/wifi)。選擇家中 2.4 GHz Wi-Fi 並儲存。
-5. 手機切回家中網路後，用裝置 IP 開啟管理頁。核對首頁版本為 **Gen2 v2.2.17**，再依[使用說明](../README.md)配對原廠遙控器。
+5. 手機切回家中網路後，用裝置 IP 開啟管理頁。核對首頁版本為 **Gen2 v2.2.18**，再依[使用說明](../README.md)配對原廠遙控器。
 
 ### 已有配對資料的 Gen2 升級
 
 1. 先備份，確認裝置使用相同分割表並支援 ESPHome OTA。每個應用程式分割區容量為 1,835,008 bytes，這版映像使用約 95.99%。
-2. 以支援 ESPHome OTA 的工具，向正確的裝置 IP 上傳 `bc7215-gen2-v2.2.17.ota.bin`。**勿把 OTA BIN 寫到 `0x0`，也不要用 Factory 映像覆蓋已有配對的板子。**
+2. 以支援 ESPHome OTA 的工具，向正確的裝置 IP 上傳 `bc7215-gen2-v2.2.18.ota.bin`。**勿把 OTA BIN 寫到 `0x0`，也不要用 Factory 映像覆蓋已有配對的板子。**
 3. 完成後重新整理管理頁，核對版本、配對狀態和溫濕度。韌體會優先使用現有 Wi-Fi 設定，必要時嘗試移轉舊版 Gen2 設定。若未連線，請使用配網熱點。
 4. 若必須經 USB 保留資料升級，先備份整片 Flash 並核對目前的啟動分割區，僅更新應用程式區。請勿直接套用其他裝置的寫入位址，不要清除 NVS。實驗板的做法見[驗證紀錄](../驗證紀錄.md)。
 
 ## USB 開機診斷
 
-開啟 USB 序列監視器，速率 115200。兩鍵放開後重新啟動。核對開機版號為 Gen2 2.2.17，並確認 BC7215A 有回覆。約每 30 秒可讀到一筆 SHT40 溫濕度。serial_ok=1 代表序號校驗成功。`T` 為攝氏溫度，`RH` 為相對濕度。
+開啟 USB 序列監視器，速率 115200。兩鍵放開後重新啟動。核對開機版號為 Gen2 2.2.18，並確認 BC7215A 有回覆。約每 30 秒可讀到一筆 SHT40 溫濕度。serial_ok=1 代表序號校驗成功。`T` 為攝氏溫度，`RH` 為相對濕度。
 
 無 Wi-Fi 時也可長按 SW2 十秒開啟微信藍牙 15 分鐘，使用[相容的小程式](../miniprogram/)進行控制或配網。主機已儲存網路時會隨開機自動連回。
 

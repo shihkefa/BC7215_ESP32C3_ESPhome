@@ -34,10 +34,10 @@ global.Page=p=>page=p
 require('../miniprogram/pages/bcac-control/index')
 page.setData=values=>Object.assign(page.data,values)
 const open=()=>page.onLoad({deviceId:id,name:'BCAC-0AFE'})
-const read=(wifi,seq=0)=>emit(Buffer.from(JSON.stringify({fw:'2.2.17',type:32,model:'BC7215-C3',seq,wifi})))
+const read=(wifi,seq=0)=>emit(Buffer.from(JSON.stringify({fw:'2.2.18',type:32,model:'BC7215-C3',seq,wifi})))
 const notify=(flags,seq=0)=>emit([182,32,1,1,25,3,flags,4,1,58,0,seq,66,0])
 open();read(1)
-assert.equal(page.data.fw,'2.2.17');assert.equal(page.data.deviceName,'BCAC-0AFE')
+assert.equal(page.data.fw,'2.2.18');assert.equal(page.data.deviceName,'BCAC-0AFE')
 assert.equal(page.data.wifiText,'已連接');assert(page.data.lock)
 notify(0x13);assert(page.data.s.wifi&&page.data.s.known&&page.data.s.paired&&!page.data.lock)
 page.action({currentTarget:{dataset:{id:'1'}}});assert(page.data.lock)
@@ -60,7 +60,7 @@ page.refresh();assert.equal(reads,legacyReads+1);assert.equal(writes.length,lega
 page.onUnload()
 console.log('PASS: Wi-Fi on first read, same-seq STA changes, pending command, refresh, reconnect and legacy fallback')
 
-const mgRead=(prov=0)=>emit(Buffer.from(JSON.stringify({fw:'2.2.17',type:32,model:'BC7215-C3',seq:0,wifi:1,mg:1,prov})))
+const mgRead=(prov=0)=>emit(Buffer.from(JSON.stringify({fw:'2.2.18',type:32,model:'BC7215-C3',seq:0,wifi:1,mg:1,prov})))
 const info=(flags=0x20,source=0,wifiState=3,profile=5)=>
  [182,32,128,flags,1,3,4,1,source,4,wifiState,profile,10,9,1,2,3,1,2,4]
 const status=(seq,op,result=0,flags=0x13,err=0)=>emit([182,32,1,1,25,3,flags,4,1,58,err,seq,op,result])

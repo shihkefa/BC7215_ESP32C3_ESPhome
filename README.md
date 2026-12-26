@@ -1,8 +1,8 @@
-# BC7215 Gen2 v2.2.17
+# BC7215 Gen2 v2.2.18
 
 適用 Gen2 單 USB-C。已配對的板子請先完整備份。保留資料升級時，請勿用首次燒錄的 Factory 檔覆寫整片 Flash。
 
-[按鍵與燈號速查 PDF](BC7215-Gen2-v2.2.17-Quick-Guide.pdf) · [首次燒錄與升級](#首次燒錄) · [按鍵與燈號](#按鍵與燈窗) · [微信接入對接表](微信接入對接表.md) · [測試結果](驗證紀錄.md)
+[按鍵與燈號速查 PDF](BC7215-Gen2-v2.2.18-Quick-Guide.pdf) · [首次燒錄與升級](#首次燒錄) · [按鍵與燈號](#按鍵與燈窗) · [微信接入對接表](微信接入對接表.md) · [測試結果](驗證紀錄.md)
 
 ## 專案下載
 
@@ -45,7 +45,7 @@
 - 以微信開發者工具匯入 [miniprogram](miniprogram) 專案，更新測試版本後，長按 SW2 十秒開啟藍牙，選取正確的 BCAC 裝置。韌體和小程式需分別更新，手機上的版本不會隨刷機改變。
 - 顯示「已連接」代表 ESP32-C3 連上路由器。只開熱點、只接通藍牙、米家 12G 在線或正在重新連線，均不算連上路由器。舊版沒有提供狀態時顯示「未回報」。
 - 藍牙首次讀取與之後的狀態變更都會回報 Wi-Fi。原有 14 位元組通知可獨立使用。新版小程式會另訂閱 20 位元組的管理狀態。詳細定義見[微信接入對接表](微信接入對接表.md)。
-- 本版 USB、控制頁和藍牙都可辨識 2.2.17。舊版 2.2.14-T15 透過藍牙仍會回報 2.2.14。
+- 本版 USB、控制頁和藍牙都可辨識 2.2.18。舊版 2.2.14-T15 透過藍牙仍會回報 2.2.14。
 
 沿用 2.2.14-T15 的紅外線接收邏輯。有完整格式待處理時，先處理接收再切換到發送。沿用正式版的配對與解碼檢查，未加入 IR1 的額外相容性邏輯。光線太弱導致內容殘缺時，仍保留上次有效狀態。
 
@@ -111,7 +111,7 @@ PWR 白色電源燈直接由 5 V 供電，亮度固定。現有板上的 R28 為
 
 **English**　The controller automatically reconnects to a saved Wi-Fi network at startup and keeps trying after a disconnect. Without a saved network, Wi-Fi stays off. Press SW2 ten times to open the setup hotspot for first-time setup or a network change. The hotspot never starts automatically. If first-time setup times out after 15 minutes, both Wi-Fi and the hotspot turn off. WeChat Bluetooth stays off until you hold SW2 for ten seconds to start a 15-minute session. Open the controller address and choose English from the language menu at the top right. The dashboard, Wi-Fi setup and remote learning pages work offline. Each browser remembers your choice for this address.
 
-[開啟離線預覽](Gen2-Web3-Preview.html) 可查看範例畫面、切換語言與模擬調溫。請使用裝置 IP 進行實際控制。v2.2.17 已內建三語控制介面。
+[開啟離線預覽](Gen2-Web3-Preview.html) 可查看範例畫面、切換語言與模擬調溫。請使用裝置 IP 進行實際控制。v2.2.18 已內建三語控制介面。
 
 適用嘉立創 Gen2 四角紅外線一體板（ESP32-C3-MINI-1，4 MB，單一 USB-C）。雙 Type-C 舊手工板的腳位不同，兩套 BIN 不可混刷。本包只更新 ESP32-C3。米家 MHCB12G-B 與 BC7215A 沿用原有晶片內容。
 
@@ -133,15 +133,6 @@ USB 的 RADIO 診斷每分鐘回報一次 ESP32-C3 的驅動狀態。開機後�
 
 SHT40 每 30 秒量一次室溫。ESP32-C3 平常約每秒透過 UART 將最近的室溫送給 12G，遇到紅外線收發忙碌等情況會稍後重試。室溫欄位四捨五入到整數，例如 31.8°C 與 31.9°C 都傳為 32°C。空調目標溫度另有獨立欄位。這版的米家空調通訊格式未提供濕度欄位。模組收資料的週期無法保證米家 App 的畫面刷新週期。
 
-### 溫度偏高時怎麼比對
-
-1. 固定裝置與參考溫度計的位置，兩者同高、相隔幾公分，避開日曬、出風口、電腦排熱和手部熱源。記下外殼狀態。比對時使用相同供電，保持 12G 使用情況不變。
-2. 上蓋鎖緊，重啟後先不按鍵，用 USB 記下無線狀態。已配網的裝置會自動連線，未配網的裝置才會保持 Wi-Fi 關閉。狀態穩定後觀察 15～20 分鐘，比較最後 5 分鐘平均值。仍持續變動時延長觀察。
-3. 若初次測試時還未配網，可在原位置完成配網，等熱點關閉後重複記錄。參考溫度計也要同步記錄。若已配網，直接在連線狀態下比對即可。熱點開啟或嘗試重連期間的讀值請分開記錄。
-4. 若仍明顯偏高，斷電後移除上蓋，以相同的無線狀態重複第 2 步。比較裝殼前後的讀值，確認外殼通風是否影響量測。
-
-熱源、電路板導熱和外殼通風都可能影響感測器。參考 [Sensirion 溫濕度感測器設計指南](https://sensirion.com/media/documents/FC5BED84/61644655/Sensirion_Temperature_Sensors_Design_Guide_V1.pdf#page=2)。
-
 ## 配網熱點
 
 1. 若已儲存家中網路，等裝置自動連回，直接用裝置 IP 或 .local 網址開啟管理頁。首次設定或更換網路時，才需要連按 SW2 十下開啟配網熱點。
@@ -153,7 +144,7 @@ SHT40 每 30 秒量一次室溫。ESP32-C3 平常約每秒透過 UART 將最近�
 
 ## 韌體版本
 
-- **v2.2.17** 目前版本，適用 Gen2 單 USB-C 一體板。
+- **v2.2.18** 適用 Gen2 單 USB-C 一體板，沿用原有的配對、學碼、配網與控制功能。
 - **v2.2.16** 微信藍牙加入主機狀態、配對、學碼、配網、調光與診斷。
 - **v2.2.14-T15** 修正紅外資料排隊時的漏收。
 - **v2.2.14** 修正控制指令衝突、串口恢復、換網、米家配網保護、學碼保存與感測器舊值問題。
@@ -200,9 +191,9 @@ SHT40 每 30 秒量一次室溫。ESP32-C3 平常約每秒透過 UART 將最近�
 
 1. 先完成一片。斷電檢查 U3、U13、U7 方向及連錫，四顆接收頭全部焊妥。確認 USB-C 固定腳牢靠、5 V 及 3.3 V 對地無持續短路，首板先以限流電源檢查供電，斷電後再單獨接電腦。
 2. 按住銀色電容旁的 SW1，用 USB-C 資料線連接電腦，電腦辨識後放開。選本次新出現的序列埠。
-3. 在 Chrome 或 Edge 開啟 [ESPHome Web](https://web.esphome.io/)，按 CONNECT 及 INSTALL，選取 [首次燒錄檔](firmware/bc7215-gen2-v2.2.17.factory.bin)。若用 esptool，完整映像寫入 0x0。完成後放開所有按鍵，再拔插 USB-C。
-4. 若尚未配網，連按 SW2 十下，用手機連上名稱含 bc7215-gen2 及 MAC 尾碼的熱點，密碼為 `12345678`。若手機提示沒有網際網路，選擇保持連線。開啟 [Wi-Fi 設定](http://192.168.4.1/wifi)，選家用 2.4 GHz 網路。手機切回家中網路，使用路由器查到的 IP 或 `http://bc7215-gen2-xxxxxx.local/`，把 xxxxxx 換成實際尾碼。頁尾應顯示 Gen2 v2.2.17，頁首有三語選單。若仍看到舊頁面，請強制重新整理。
-5. 後續只有已安裝相同 Gen2 分割表及 ESPHome OTA 的裝置才使用 [網路更新檔](firmware/bc7215-gen2-v2.2.17.ota.bin)。既有裝置升級前先備份。不要以 Factory 檔更新有配對資料的裝置。
+3. 在 Chrome 或 Edge 開啟 [ESPHome Web](https://web.esphome.io/)，按 CONNECT 及 INSTALL，選取 [首次燒錄檔](firmware/bc7215-gen2-v2.2.18.factory.bin)。若用 esptool，完整映像寫入 0x0。完成後放開所有按鍵，再拔插 USB-C。
+4. 若尚未配網，連按 SW2 十下，用手機連上名稱含 bc7215-gen2 及 MAC 尾碼的熱點，密碼為 `12345678`。若手機提示沒有網際網路，選擇保持連線。開啟 [Wi-Fi 設定](http://192.168.4.1/wifi)，選家用 2.4 GHz 網路。手機切回家中網路，使用路由器查到的 IP 或 `http://bc7215-gen2-xxxxxx.local/`，把 xxxxxx 換成實際尾碼。頁尾應顯示 Gen2 v2.2.18，頁首有三語選單。若仍看到舊頁面，請強制重新整理。
+5. 後續只有已安裝相同 Gen2 分割表及 ESPHome OTA 的裝置才使用 [網路更新檔](firmware/bc7215-gen2-v2.2.18.ota.bin)。既有裝置升級前先備份。不要以 Factory 檔更新有配對資料的裝置。
 
 ### 首次上電常見問題
 

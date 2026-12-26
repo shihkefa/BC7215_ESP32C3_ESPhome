@@ -57,7 +57,7 @@ static int access_cb(uint16_t conn,uint16_t attr,ble_gatt_access_ctxt *ctx,void 
       {Guard lock; f=link.frame;}
       auto b=f.bytes;
       snprintf(json,sizeof json,
-        "{\"fw\":\"2.2.17\",\"mac\":\"%s\",\"type\":%u,\"model\":\"BC7215-C3\",\"p\":%u,\"mode\":%u,\"temp\":%u,\"fan\":%u,\"flags\":%u,\"t10\":%d,\"rh\":%u,\"err\":%u,\"seq\":%u,\"op\":%u,\"rc\":%u,\"mg\":1,\"prov\":1,\"wifi\":%u}",
+        "{\"fw\":\"2.2.18\",\"mac\":\"%s\",\"type\":%u,\"model\":\"BC7215-C3\",\"p\":%u,\"mode\":%u,\"temp\":%u,\"fan\":%u,\"flags\":%u,\"t10\":%d,\"rh\":%u,\"err\":%u,\"seq\":%u,\"op\":%u,\"rc\":%u,\"mg\":1,\"prov\":1,\"wifi\":%u}",
         address,TYPE,b[2],b[3],b[4],b[5],b[6],int(int16_t(b[7]|(b[8]<<8))),b[9],b[10],b[11],b[12],b[13],unsigned((b[6]&WIFI_CONNECTED)!=0));
     }
     if(ctx->offset>strlen(json))return BLE_ATT_ERR_INVALID_OFFSET;
