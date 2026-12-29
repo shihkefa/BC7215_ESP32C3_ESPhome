@@ -1,0 +1,11 @@
+# Keep PCB output, print files, firmware and checksums byte-for-byte identical.
+* -text
+*.bin binary
+*.zip binary
+*.3mf binary
+*.pdf binary
+*.stl binary
+*.png binary
+*.jpg binary
+*.xlsx binary
+*.docx binary

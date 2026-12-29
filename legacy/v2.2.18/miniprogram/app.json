@@ -1,5 +1,0 @@
-{
- "pages":["pages/scan","pages/bcac-control/index"],
- "window":{"navigationBarTitleText":"BC7215 藍牙測試","navigationBarBackgroundColor":"#eff5f2"},
- "style":"v2"
-}

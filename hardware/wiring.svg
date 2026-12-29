@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="1536" viewBox="0 0 1560 1536" role="img" aria-labelledby="title desc"><title id="title">AFR01-JS 一體板接線圖</title><desc id="desc">Gen2 JLC-1.0-0.3 板內訊號及供電，依元件封裝腳位編號。正常使用只需以 USB-C 供電。</desc>
+<rect x="0" y="0" width="1560" height="1536" fill="#f6f8fa" rx="0"/>
+<rect x="0" y="0" width="1560" height="176" fill="#102f43" rx="0"/>
+<text x="54" y="78" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="51" font-weight="700" text-anchor="start" fill="#ffffff">AFR01-JS    板內接線圖</text>
+<text x="54" y="134" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="29" font-weight="400" text-anchor="start" fill="#b6eade">Gen2   /   JLC-1.0-0.3      •      韌體 v2.2.29</text>
+<text x="852" y="77" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="white">單 USB-C 一體板，日常使用只需接入 5 V 電源。</text>
+<text x="852" y="130" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="26" font-weight="400" text-anchor="start" fill="#c5dae6">圖中數字為封裝腳號，箭頭表示訊號方向。</text>
+<text x="54" y="240" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="36" font-weight="700" text-anchor="start" fill="#112f41">01    主控與周邊</text>
+<text x="54" y="296" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="31" font-weight="700" text-anchor="start" fill="#112f41">U1   ESP32-C3-MINI-1</text>
+<text x="672" y="295" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="26" font-weight="700" text-anchor="middle" fill="#456277">訊號</text>
+<text x="860" y="296" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="28" font-weight="700" text-anchor="start" fill="#112f41">目的端 / 來源端</text>
+<rect x="48" y="320" width="1464" height="234" fill="#ffffff" rx="18"/>
+<rect x="48" y="320" width="459" height="234" fill="#e5effa" rx="18"/>
+<text x="859" y="358" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#13599c">U3    BC7215A      /      UART  19200 · 8N2</text>
+<text x="82" y="397" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#456277">腳 6</text>
+<text x="218" y="397" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#112f41">GPIO3</text>
+<path d="M548 387 L805 387" fill="none" stroke="#13599c" stroke-width="4" stroke-linecap="round"/>
+<circle cx="547" cy="387" r="6" fill="#13599c"/>
+<path d="M814 387 l-19 -10 v20 Z" fill="#13599c"/>
+<rect x="614" y="367" width="125" height="37" fill="white" rx="0"/>
+<text x="676" y="396" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#13599c">TX</text>
+<text x="860" y="397" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="26" font-weight="400" text-anchor="start" fill="#112f41">腳 2    RX</text>
+<text x="82" y="440" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#456277">腳 18</text>
+<text x="218" y="440" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#112f41">GPIO4</text>
+<path d="M548 430 L805 430" fill="none" stroke="#13599c" stroke-width="4" stroke-linecap="round"/>
+<path d="M539 430 l19 -10 v20 Z" fill="#13599c"/>
+<circle cx="806" cy="430" r="6" fill="#13599c"/>
+<rect x="614" y="410" width="125" height="37" fill="white" rx="0"/>
+<text x="676" y="439" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#13599c">RX</text>
+<text x="860" y="440" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="26" font-weight="400" text-anchor="start" fill="#112f41">腳 7    TX</text>
+<text x="82" y="483" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#456277">腳 20</text>
+<text x="218" y="483" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#112f41">GPIO6</text>
+<path d="M548 473 L805 473" fill="none" stroke="#13599c" stroke-width="4" stroke-linecap="round"/>
+<circle cx="547" cy="473" r="6" fill="#13599c"/>
+<path d="M814 473 l-19 -10 v20 Z" fill="#13599c"/>
+<rect x="614" y="453" width="125" height="37" fill="white" rx="0"/>
+<text x="676" y="482" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#13599c">MOD</text>
+<text x="860" y="483" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="26" font-weight="400" text-anchor="start" fill="#112f41">腳 3    MOD</text>
+<text x="82" y="526" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#456277">腳 19</text>
+<text x="218" y="526" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#112f41">GPIO5</text>
+<path d="M548 516 L805 516" fill="none" stroke="#13599c" stroke-width="4" stroke-linecap="round"/>
+<path d="M539 516 l19 -10 v20 Z" fill="#13599c"/>
+<circle cx="806" cy="516" r="6" fill="#13599c"/>
+<rect x="614" y="496" width="125" height="37" fill="white" rx="0"/>
+<text x="676" y="525" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#13599c">BUSY</text>
+<text x="860" y="526" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="26" font-weight="400" text-anchor="start" fill="#112f41">腳 6    BUSY</text>
+<rect x="48" y="566" width="1464" height="148" fill="#ffffff" rx="18"/>
+<rect x="48" y="566" width="459" height="148" fill="#e0f3ee" rx="18"/>
+<text x="859" y="604" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#007764">U7    MHCB12G-B      /      UART  115200 · 8N1</text>
+<text x="82" y="643" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#456277">腳 12</text>
+<text x="218" y="643" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#112f41">GPIO0</text>
+<path d="M548 633 L805 633" fill="none" stroke="#007764" stroke-width="4" stroke-linecap="round"/>
+<circle cx="547" cy="633" r="6" fill="#007764"/>
+<path d="M814 633 l-19 -10 v20 Z" fill="#007764"/>
+<rect x="614" y="613" width="125" height="37" fill="white" rx="0"/>
+<text x="676" y="642" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#007764">TX</text>
+<text x="860" y="643" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="26" font-weight="400" text-anchor="start" fill="#112f41">腳 4    RX  ·  MI_RX</text>
+<text x="82" y="686" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#456277">腳 13</text>
+<text x="218" y="686" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#112f41">GPIO1</text>
+<path d="M548 676 L805 676" fill="none" stroke="#007764" stroke-width="4" stroke-linecap="round"/>
+<path d="M539 676 l19 -10 v20 Z" fill="#007764"/>
+<circle cx="806" cy="676" r="6" fill="#007764"/>
+<rect x="614" y="656" width="125" height="37" fill="white" rx="0"/>
+<text x="676" y="685" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#007764">RX</text>
+<text x="860" y="686" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="26" font-weight="400" text-anchor="start" fill="#112f41">腳 3    TX  ·  MI_TX</text>
+<rect x="48" y="726" width="1464" height="148" fill="#ffffff" rx="18"/>
+<rect x="48" y="726" width="459" height="148" fill="#f0eaf6" rx="18"/>
+<text x="859" y="764" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#774389">U6    SHT40  0x44      /      U13    PCA9554  0x20</text>
+<text x="82" y="803" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#456277">腳 21</text>
+<text x="218" y="803" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#112f41">GPIO7</text>
+<path d="M548 793 L805 793" fill="none" stroke="#774389" stroke-width="4" stroke-linecap="round"/>
+<path d="M539 793 l19 -10 v20 Z" fill="#774389"/>
+<path d="M814 793 l-19 -10 v20 Z" fill="#774389"/>
+<rect x="614" y="773" width="125" height="37" fill="white" rx="0"/>
+<text x="676" y="802" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#774389">SDA</text>
+<text x="860" y="803" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="26" font-weight="400" text-anchor="start" fill="#112f41">U6 腳 1    ＋    U13 腳 15</text>
+<text x="82" y="846" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#456277">腳 5</text>
+<text x="218" y="846" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#112f41">GPIO2</text>
+<path d="M548 836 L805 836" fill="none" stroke="#774389" stroke-width="4" stroke-linecap="round"/>
+<circle cx="547" cy="836" r="6" fill="#774389"/>
+<path d="M814 836 l-19 -10 v20 Z" fill="#774389"/>
+<rect x="614" y="816" width="125" height="37" fill="white" rx="0"/>
+<text x="676" y="845" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#774389">SCL</text>
+<text x="860" y="846" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="26" font-weight="400" text-anchor="start" fill="#112f41">U6 腳 2    ＋    U13 腳 14</text>
+<rect x="48" y="886" width="1464" height="234" fill="#ffffff" rx="18"/>
+<rect x="48" y="886" width="459" height="234" fill="#fbeee4" rx="18"/>
+<text x="859" y="924" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#a6490d">SW1 / SW2    按下接地      •      J1    USB-C</text>
+<text x="82" y="963" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#456277">腳 23</text>
+<text x="218" y="963" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#112f41">GPIO9</text>
+<path d="M548 953 L805 953" fill="none" stroke="#a6490d" stroke-width="4" stroke-linecap="round"/>
+<path d="M539 953 l19 -10 v20 Z" fill="#a6490d"/>
+<circle cx="806" cy="953" r="6" fill="#a6490d"/>
+<rect x="614" y="933" width="125" height="37" fill="white" rx="0"/>
+<text x="676" y="962" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#a6490d">SW1</text>
+<text x="860" y="963" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="26" font-weight="400" text-anchor="start" fill="#112f41">SW1 腳 1    單槽鍵，開機時放開</text>
+<text x="82" y="1006" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#456277">腳 16</text>
+<text x="218" y="1006" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#112f41">GPIO10</text>
+<path d="M548 996 L805 996" fill="none" stroke="#a6490d" stroke-width="4" stroke-linecap="round"/>
+<path d="M539 996 l19 -10 v20 Z" fill="#a6490d"/>
+<circle cx="806" cy="996" r="6" fill="#a6490d"/>
+<rect x="614" y="976" width="125" height="37" fill="white" rx="0"/>
+<text x="676" y="1005" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#a6490d">SW2</text>
+<text x="860" y="1006" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="26" font-weight="400" text-anchor="start" fill="#112f41">SW2 腳 1    雙槽鍵</text>
+<text x="82" y="1049" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#456277">腳 26</text>
+<text x="218" y="1049" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#112f41">GPIO18</text>
+<path d="M548 1039 L805 1039" fill="none" stroke="#a6490d" stroke-width="4" stroke-linecap="round"/>
+<path d="M539 1039 l19 -10 v20 Z" fill="#a6490d"/>
+<path d="M814 1039 l-19 -10 v20 Z" fill="#a6490d"/>
+<rect x="614" y="1019" width="125" height="37" fill="white" rx="0"/>
+<text x="676" y="1048" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#a6490d">D−</text>
+<text x="860" y="1049" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="26" font-weight="400" text-anchor="start" fill="#112f41">J1    A7 / B7    USB_DM</text>
+<text x="82" y="1092" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#456277">腳 27</text>
+<text x="218" y="1092" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#112f41">GPIO19</text>
+<path d="M548 1082 L805 1082" fill="none" stroke="#a6490d" stroke-width="4" stroke-linecap="round"/>
+<path d="M539 1082 l19 -10 v20 Z" fill="#a6490d"/>
+<path d="M814 1082 l-19 -10 v20 Z" fill="#a6490d"/>
+<rect x="614" y="1062" width="125" height="37" fill="white" rx="0"/>
+<text x="676" y="1091" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#a6490d">D+</text>
+<text x="860" y="1092" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="26" font-weight="400" text-anchor="start" fill="#112f41">J1    A6 / B6    USB_DP</text>
+<text x="54" y="1190" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="35" font-weight="700" text-anchor="start" fill="#112f41">02    供電與紅外線</text>
+<rect x="48" y="1216" width="722" height="280" fill="white" rx="18"/>
+<text x="78" y="1263" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="28" font-weight="700" text-anchor="start" fill="#13599c">電源與指示燈</text>
+<text x="78" y="1309" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#112f41">J1 VBUS → JP1 → +5 V，整板共地。</text>
+<text x="78" y="1349" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#112f41">+5 V → U5 → VCC 3.3 V，供主控與周邊。</text>
+<text x="78" y="1389" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#112f41">+5 V → U8 → MI_3V3，接 U7 腳 14、25。</text>
+<text x="78" y="1429" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#112f41">D15 白燈經 R28 接 +5 V，固定亮度。</text>
+<text x="78" y="1469" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#112f41">U13 P0～P3 對應 D11～D14，低電位點亮。</text>
+<rect x="790" y="1216" width="722" height="280" fill="white" rx="18"/>
+<text x="820" y="1263" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="28" font-weight="700" text-anchor="start" fill="#007764">接收與發射</text>
+<text x="820" y="1309" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#112f41">U2、U9、U10、U11 各由腳 1 輸出，</text>
+<text x="820" y="1349" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#112f41">依序接 U12 腳 1、2、4、5，腳 6 接 U3 腳 4。</text>
+<text x="820" y="1389" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#112f41">發射由 U3 腳 5 經 U4 反相，驅動 Q1。</text>
+<text x="820" y="1429" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#112f41">D3～D6 陰極經 JP2 接 Q1 汲極。</text>
+<text x="820" y="1469" font-family="Microsoft JhengHei, Noto Sans CJK TC, PingFang TC, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#112f41">四顆陽極各經 R4、R6、R7、R8 接 +5 V。</text>
+</svg>
