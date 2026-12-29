@@ -4,7 +4,11 @@
 
 用原廠紅外線遙控器配對，即可從手機控制冷氣。主機收到並辨識原廠遙控器的指令後，也會把最近一次設定同步到米家。紅外線無法讀回冷氣的實際運轉狀態，請確保角窗沒有被遮住。
 
-[下載最新版](https://github.com/shihkefa/AFR01-JS/releases/latest) · [圖文說明書](docs/AFR01-JS-zh-TW.pdf) · [繁簡教學影片和字幕](videos/) · [下載專案原始檔](https://github.com/shihkefa/AFR01-JS/archive/refs/heads/main.zip)
+**[一次下載全部資料（完整離線包 ZIP，約 124 MB）](https://github.com/shihkefa/AFR01-JS/releases/download/v2.2.29/AFR01-JS-v2.2.29.zip)**
+
+內含 PCB、BOM、SMT 打樣包、原理圖、接線圖、外殼與支架、韌體、原始碼、使用說明書及繁簡兩版教學影片。解壓縮後，開啟 `AFR01-JS/README.md` 查看操作說明，或到 `videos/` 播放教學影片。
+
+[分項下載](https://github.com/shihkefa/AFR01-JS/releases/latest) · [圖文說明書](docs/AFR01-JS-zh-TW.pdf) · [繁簡教學影片和字幕](videos/) · [下載原始檔（不含影片）](https://github.com/shihkefa/AFR01-JS/archive/refs/heads/main.zip)
 
 ![AFR01-JS 的指示燈、單槽鍵、雙槽鍵、紅外線角窗與 USB-C 插座](docs/controls.png)
 
